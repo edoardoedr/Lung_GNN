@@ -88,7 +88,8 @@ def plot_mesh(mesh_path, show_edges=True, show_info=True, save_path=None, save_f
             mesh.points[:, 2] += np.random.normal(0, 0.01, mesh.n_points)
         
         # Crea plotter
-        plotter = pv.Plotter(window_size=(1400, 1000))
+        # Se non mostri il plot interattivo usa off_screen rendering (per server headless)
+        plotter = pv.Plotter(window_size=(1400, 1000), off_screen=(not show_plot))
         
         # Determina quale feature usare per colorare
         feature_name = None
