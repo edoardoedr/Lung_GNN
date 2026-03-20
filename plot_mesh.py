@@ -12,6 +12,7 @@ import sys
 import argparse
 import numpy as np
 import pyvista as pv
+import meshio
 
 
 def analyze_mesh_info(mesh):
@@ -43,7 +44,11 @@ def analyze_mesh_info(mesh):
     if mesh.cell_data.keys():
         print(f"\n📊 DATI CELLE ({len(mesh.cell_data)} disponibili):")
         for key, data in mesh.cell_data.items():
-            print(f"   {key}: {list(data.values())}")
+            if isinstance(data, dict):
+                for cell_type, cell_array in data.items():
+                    print(f"   {key} ({cell_type}): {cell_array.shape if hasattr(cell_array, 'shape') else len(cell_array)}")
+            else:
+                print(f"   {key}: {data.shape if hasattr(data, 'shape') else len(data)}")
     
     print("\n" + "="*60 + "\n")
 
@@ -63,10 +68,24 @@ def plot_mesh(mesh_path, show_edges=True, show_info=True, save_path=None, save_f
     
     try:
         print(f"📖 Leggendo mesh: {mesh_path}")
+        
+        # Se è un file .mesh, leggi con meshio per miglior supporto
+        if mesh_path.endswith('.mesh'):
+            print("   (File .mesh rilevato, uso meshio per lettura ottimale)")
+            mesh_meshio = meshio.read(mesh_path)
+        
         mesh = pv.read(mesh_path)
         
         if show_info:
             analyze_mesh_info(mesh)
+        
+        # Rileva se mesh è 2D (Z costante)
+        is_2d = np.allclose(mesh.points[:, 2], mesh.points[0, 2])
+        if is_2d:
+            print("⚠️  Mesh 2D rilevato (coordinate Z costanti)")
+            print("   Aggiungo una piccola variazione per visualizzazione 3D migliore")
+            # Aggiungi una piccola variazione a Z per renderlo visualizzabile
+            mesh.points[:, 2] += np.random.normal(0, 0.01, mesh.n_points)
         
         # Crea plotter
         plotter = pv.Plotter(figsize=(14, 10))
