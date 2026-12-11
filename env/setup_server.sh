@@ -27,11 +27,18 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 
 [ -f "$LC/pyproject.toml" ] || { echo "no lung_collapse clone at $LC (--lung-collapse)"; exit 1; }
 
-# CUDA wheels: cu129 (PhysicsNeMo's choice for CUDA 12) needs an NVIDIA driver >= 575; cu130 (>= 580) on request
-if [ -z "$CUDA" ]; then
-  DRV=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1 | cut -d. -f1 || echo 0)
-  if [ "$DRV" -ge 575 ]; then CUDA=cu129; else
-    echo "NVIDIA driver $DRV: too old for the CUDA 12.9 wheels of torch 2.13 (>= 575); give --cuda / --torch"; exit 1; fi
+# CUDA wheels: cu129 (PhysicsNeMo's choice for CUDA 12). The wheels carry their CUDA runtime; CUDA's minor
+# version compatibility runs any 12.x on a driver >= 525 (A100: the wheels hold sm_80 code, no PTX JIT needed).
+# cu130 needs a driver >= 580.
+DRV=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1 | cut -d. -f1 || echo 0)
+if [ -z "$CUDA" ]; then CUDA=cu129; fi
+case "$CUDA" in
+  cu12*) MIN=525 ;;
+  cu13*) MIN=580 ;;
+  *) MIN=0 ;;
+esac
+if [ "$DRV" -lt "$MIN" ]; then
+  echo "NVIDIA driver $DRV: $CUDA wheels need >= $MIN; give --cuda / --torch"; exit 1
 fi
 echo "== env $NAME, torch $TORCH $CUDA, lung_collapse $LC"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv

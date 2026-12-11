@@ -88,6 +88,7 @@ registries: a new component is tested without new test code. `"type": "module:Cl
 /opt/miniconda3/envs/lungfem/bin/python tests/test_<name>.py     # or pytest tests/
 ```
 
-The real-lung tests use karl04 of the `lung_collapse` repository (`$LUNG_COLLAPSE`, default `../lung_collapse`),
+The real-lung tests use karl04 of the `lung_collapse` repository (`$LUNG_COLLAPSE`, default `../lung_collapse`;
+its campaign-v3 folder and surfaces elsewhere: `$GNN_TEST_CASE`, `$GNN_TEST_DATA`, see `tests/helpers.py`),
 prepared under two test ids, and its left lobes + CT as a public patient (`tests/test_prepare.py`); skipped
 without it.

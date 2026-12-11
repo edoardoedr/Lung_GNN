@@ -21,8 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 TMP = ROOT / "tests" / ".tmp"
 LC = Path(os.environ.get("LUNG_COLLAPSE", ROOT.parent / "lung_collapse"))
-CASE = LC / "results/FEM_v3/karl04"
-LUNG_OVERRIDES = ["data_dir=%s" % (LC / "Input_Data/karl04"), "output_dir=%s" % CASE, "solver.device=cpu",
+# karl04's campaign-v3 output folder and its surfaces; on the server (no results/ in the clone):
+#   GNN_TEST_CASE=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v3_HD/karl04
+#   GNN_TEST_DATA=/home/jovyan/Dataset_Lungs/HD_dataset/vtk_surfaces_HD/karl04
+CASE = Path(os.environ.get("GNN_TEST_CASE", LC / "results/FEM_v3/karl04"))
+DATA = Path(os.environ.get("GNN_TEST_DATA", LC / "Input_Data/karl04"))
+LUNG_OVERRIDES = ["data_dir=%s" % DATA, "output_dir=%s" % CASE, "solver.device=cpu",
                   "solver.dtype=float64", "solver.linear_solver=scipy"]
 LUNGS = TMP / "lungs"
 CACHE = TMP / "cache"
