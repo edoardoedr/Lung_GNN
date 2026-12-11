@@ -1,0 +1,13 @@
+{
+  "_comment": "Shared by the IDC public datasets (\"extends\": \"idc_base.json\"): TotalSegmentator lobes and trees as .vtk per patient, CT in raw_usable; two lungs per patient, the lung = union of its lobes. eurelaps_lung template of a new patient (inflated lung only, mesh 10 mm, v3 rule); emphysema no for all (decided 2026-12-11). Server paths. Keys: configs/README.md",
+  "kind": "surfaces",
+  "surfaces": {
+    "root": "/home/jovyan/Dataset_Lungs/IDC_dataset/vtk_surfaces_<dataset>",
+    "ct": "/home/jovyan/Dataset_Lungs/IDC_dataset/raw_usable/<dataset>/{patient}.nii.gz",
+    "template": "/home/jovyan/Lung_project/lung_collapse/configs/templates/new_patient.json",
+    "overrides": ["physics.emphysema=false", "fem_setup.mesh_size_mm=10.0"],
+    "setups_dir": "/home/jovyan/Dataset_Lungs/GNN/fem_setups"
+  },
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/lungs",
+  "sign_check": true
+}

@@ -1,9 +1,11 @@
 """PhysicsNeMo's MeshGraphNet (GNN_PLAN.md 6.2): the code base of the GNN. PhysicsNeMo is imported only here,
-when the model is built; its graph type (DGL in older releases, PyTorch Geometric in newer ones) is built from
-batch.edge_index inside this file, so nothing else depends on it.
+when the model is built. Written against nvidia-physicsnemo 2.3.0 (read 2026-12-12): constructor arguments as
+below; forward(node_features, edge_features, graph) takes a torch_geometric Data only (DGL is gone, a bare
+edge_index is refused) and needs torch_scatter; messages go from edge_index[0] to edge_index[1] (our edges are
+both directions, as in mgn_torch). Row i of edge_features is column i of edge_index.
 
-NOT YET RUN: PhysicsNeMo is not installed on the development Mac. Check the constructor arguments against the
-pinned version (M0) before the first training; the contract tests (tests/test_models.py) run it when installed.
+The contract test (tests/test_models.py) runs it where PhysicsNeMo is installed (the server env:
+env/setup_server.sh); env/check_env.py runs it on the GPU.
 """
 
 from dataclasses import dataclass
@@ -15,14 +17,13 @@ from .base import SurrogateModel
 
 
 def _graph(edge_index, n_nodes):
-    """The graph object of the installed PhysicsNeMo: PyG Data if torch_geometric is there, else DGL."""
-    src, dst = edge_index
+    """The topology as PhysicsNeMo's GNNs want it: a PyG Data (its node / edge features are ignored)."""
     try:
         from torch_geometric.data import Data
-        return Data(edge_index=edge_index, num_nodes=n_nodes)
-    except ImportError:
-        import dgl
-        return dgl.graph((src, dst), num_nodes=n_nodes)
+    except ImportError as e:
+        raise ImportError("mgn_physicsnemo needs torch_geometric and torch_scatter (pip install "
+                          "eurelaps-gnn[physicsnemo]; env/setup_server.sh)") from e
+    return Data(edge_index=edge_index, num_nodes=n_nodes)
 
 
 @MODELS.register("mgn_physicsnemo")

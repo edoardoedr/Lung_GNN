@@ -1,0 +1,13 @@
+# The server's training env (conda only for Python and the build tools; torch, PhysicsNeMo, PyG and the two
+# packages come from pip in env/setup_server.sh, which picks the CUDA wheels). Do not `conda env create` this
+# file alone: run env/setup_server.sh.
+name: lunggnn
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12        # PhysicsNeMo 2.3.0: 3.11-3.14; the Mac env lungfem is 3.12
+  - pip
+  - setuptools
+  - wheel
+  - git
+  - ninja              # only if torch_scatter must be built (no wheel for this torch)

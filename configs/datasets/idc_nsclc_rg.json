@@ -1,0 +1,9 @@
+{
+  "_comment": "IDC nsclc_radiogenomics (16 patients on 2026-12-11)",
+  "extends": "idc_base.json",
+  "name": "nsclc_rg",
+  "surfaces": {
+    "root": "/home/jovyan/Dataset_Lungs/IDC_dataset/vtk_surfaces_nsclc_radiogenomics",
+    "ct": "/home/jovyan/Dataset_Lungs/IDC_dataset/raw_usable/nsclc_radiogenomics/{patient}.nii.gz"
+  }
+}

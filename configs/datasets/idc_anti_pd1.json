@@ -1,0 +1,9 @@
+{
+  "_comment": "IDC anti_pd_1_lung (1 patients on 2026-12-11)",
+  "extends": "idc_base.json",
+  "name": "anti_pd1",
+  "surfaces": {
+    "root": "/home/jovyan/Dataset_Lungs/IDC_dataset/vtk_surfaces_anti_pd_1_lung",
+    "ct": "/home/jovyan/Dataset_Lungs/IDC_dataset/raw_usable/anti_pd_1_lung/{patient}.nii.gz"
+  }
+}

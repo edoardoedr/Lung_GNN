@@ -17,7 +17,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-physicsnemo = ["nvidia-physicsnemo"]   # pin the version once chosen (GNN_PLAN.md 6.2, M0)
+# mgn_physicsnemo: PhysicsNeMo 2.3.0 (needs torch >= 2.13, Python 3.11-3.14) and its PyG backend (torch_scatter:
+# from the PyG wheel index or built; env/setup_server.sh does it)
+physicsnemo = ["nvidia-physicsnemo==2.3.0", "torch_geometric>=2.8", "torch_scatter>=2.1.2"]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]

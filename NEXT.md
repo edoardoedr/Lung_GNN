@@ -20,19 +20,33 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       checkpoint; `configs/train/exp2_relobralo.json`.
 - [x] Two float32 bugs of `eurelaps_lung.fem.torch_physics` fixed in lung_collapse (wall field origin vs centred
       coordinates; stencil leaving the grid) with tests there (`test_float32`, `test_wall_field_out_of_grid`).
+- [x] Prepare kind `surfaces` (2026-12-12): public CTs as TotalSegmentator lobe / tree `.vtk` per patient; the lung
+      = union of its lobes (masks, closing 3 mm, largest component); a config per side from lung_collapse's
+      `configs/templates/new_patient.json`; tested on karl04's left lobes + CT (`tests/test_prepare.py`). Replaces
+      the planned kind `labelmaps` (GNN_PLAN.md 3.1 still names it).
+
+## Decided (2026-12-12)
+
+- Training data: the IDC datasets on the server (`Dataset_Lungs/IDC_dataset`): spie_aapm_lung_ct_challenge (51
+  patients), nsclc_radiogenomics (16), anti_pd_1_lung (1) = 68 patients, 136 lungs; `configs/datasets/idc_*.json`.
+- Emphysema: no, for every public lung (`physics.emphysema=false`).
+- Mesh: 10 mm (v3, the rules' calibration) to start.
+- PhysicsNeMo 2.3.0 (latest, 2026-11-21; PyG backend only), training env `lunggnn` (conda, `env/`).
 
 ## Open decisions (the user's; GNN_PLAN.md M0)
 
-- [ ] Public datasets (names, licences, formats): then `prepare` kind `labelmaps` (export the segmentations as
-      surfaces, the eurelaps_lung steps `ct` → `fem_setup`), and the emphysema rule for them.
-- [ ] Mesh size: 10 mm (v3, the rules' calibration; recommended first) or 3.5 mm (v4). `configs/datasets/cohort_v3.json`
-      uses the v3 setups.
 - [ ] Sampling ranges: the q0 box [0.1, 1.5] is provisional (check on the first prepared public lungs).
-- [ ] PhysicsNeMo version and environment on the server (pin in pyproject.toml); then run `tests/test_models.py`
-      there (mgn_physicsnemo has never run).
 - [ ] Release `eurelaps_lung` 0.5.0 (tag `v0.5.0`), with today's torch_physics fixes; pyproject pins it.
 
 ## To do
+
+- [ ] Server: `bash env/setup_server.sh` (env `lunggnn`: torch 2.13 cu129, PhysicsNeMo 2.3.0 pinned, PyG), then
+      `python env/check_env.py` (GPU step time / memory of a 16 x 1200-node batch) and `tests/test_models.py`
+      (mgn_physicsnemo has never run). Watch: whether torch_scatter had a wheel or was built (CPU kernels).
+
+- [ ] Server: `main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs <5 patients>` (M1), check the
+      reports (`merge.volume_ratio` ~1.00–1.03, nodes, side, ct_density, phi, sign check), the merged surfaces in
+      Slicer, the `ct` warnings (inflated-mode CT, LAA950 > 40 %); then the three datasets.
 
 - [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the
       reports (side, phi, sign check time).

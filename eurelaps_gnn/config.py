@@ -364,12 +364,40 @@ class LungSource:
 
 
 @dataclass
+class SurfacesConfig:
+    """kind "surfaces": public CTs, one folder of segmented surfaces (lobes, trees) per patient; two lungs each,
+    the lung surface = union of its lobes (prepare/surfaces.py)."""
+    root: str = ""                                 # folder of the patient folders
+    patients: list = field(default_factory=lambda: ["*"])   # globs of patient folder names in root
+    ct: str | None = None                          # the CT, "{patient}" replaced (the ct step: density, LAA%)
+    sides: list = field(default_factory=lambda: ["left", "right"])
+    lobes: dict = field(default_factory=lambda: {
+        "left": ["lung_upper_lobe_left.vtk", "lung_lower_lobe_left.vtk"],
+        "right": ["lung_upper_lobe_right.vtk", "lung_middle_lobe_right.vtk", "lung_lower_lobe_right.vtk"]})
+    structures: dict = field(default_factory=lambda: {
+        "airways": "lung_airways.vtk", "arteries": "lung_arteries.vtk", "veins": "lung_veins.vtk"})
+    template: str = ""                             # eurelaps_lung config: lung_collapse configs/templates/new_patient.json
+    overrides: list = field(default_factory=list)  # --set on it; "{patient}", "{side}" replaced
+    setups_dir: str = ""                           # <setups_dir>/<lung_id>/: merged surface, config, FEM setup
+    steps: list = field(default_factory=lambda: ["ct", "geometry", "hilum", "fem_setup"])  # if problem.npz is missing
+    merge_spacing_mm: float = 1.0                  # grid of the lobe union
+    merge_closing_mm: float = 3.0                  # closing radius: the gaps along the fissures
+
+    def __post_init__(self):
+        if not self.root or not self.template or not self.setups_dir:
+            raise ValueError("surfaces: root, template and setups_dir are required")
+        for side in self.sides:
+            if side not in ("left", "right") or not self.lobes.get(side):
+                raise ValueError("surfaces.sides: left | right, each with its lobes")
+
+
+@dataclass
 class DatasetConfig:
     """main_prepare.py: one dataset of lungs -> prepared lung folders."""
     name: str = "dataset"
-    kind: str = "eurelaps_configs"      # eurelaps_configs | labelmaps (public CTs: to be written, GNN_PLAN.md 3.1)
+    kind: str = "eurelaps_configs"      # eurelaps_configs (the cohort) | surfaces (public CTs: lobes + trees)
     sources: list = field(default_factory=list)    # of LungSource dicts (kind eurelaps_configs)
-    labelmaps: dict | None = None       # kind labelmaps: root, ct_glob, labels, ... [decide: the datasets]
+    surfaces: SurfacesConfig | None = None         # kind surfaces
     output_dir: str = "lungs"           # lungs/<lung_id>/
     sign_check: bool = True             # one solve per lung (the sign and "a solve converges")
     base_dir: Path = field(default=None, init=False, compare=False)
@@ -378,7 +406,11 @@ class DatasetConfig:
         return resolve(self.base_dir, p)
 
     def __post_init__(self):
-        if self.kind not in ("eurelaps_configs", "labelmaps"):
-            raise ValueError("kind: eurelaps_configs | labelmaps")
+        if self.kind not in ("eurelaps_configs", "surfaces"):
+            raise ValueError("kind: eurelaps_configs | surfaces")
+        if isinstance(self.surfaces, dict):
+            self.surfaces = build(SurfacesConfig, self.surfaces, "surfaces")
+        if (self.kind == "surfaces") != (self.surfaces is not None):
+            raise ValueError("surfaces: given with kind surfaces, and only then")
         self.sources = [s if isinstance(s, LungSource) else build(LungSource, s, "sources.%d" % i)
                         for i, s in enumerate(self.sources)]

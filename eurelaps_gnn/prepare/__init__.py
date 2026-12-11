@@ -1,4 +1,5 @@
-"""prepare: a lung -> a prepared lung folder (GNN_PLAN.md 3.1, 15.7)
+"""prepare: a lung -> a prepared lung folder (GNN_PLAN.md 3.1, 15.7). Dataset kinds: eurelaps_configs (one
+eurelaps_lung config per lung: the cohort), surfaces (lobe and tree surfaces + CT per patient: surfaces.py)
 
     <lungs>/<lung_id>/lung.json            its eurelaps_lung config (absolute data_dir / output_dir; the FEM
                                            setup stays in that output_dir), never edited afterwards
@@ -38,9 +39,9 @@ def sign_and_check(cfg, problem):
     return sign, dict(sign_check_s=round(time.time() - t0, 2), sign_check_q=cfg.fit.sign_check_q)
 
 
-def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_check=True):
+def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_check=True, extra=None):
     """One lung: run the missing eurelaps_lung steps, write lung.json, static.npz, prepare_report.json.
-    meta: lung_id, patient_id, dataset, scanner, side (None: from the geometry)."""
+    meta: lung_id, patient_id, dataset, scanner, side (None: from the geometry); extra: more report items."""
     from eurelaps_lung.config import load_config
     from eurelaps_lung.fem.problem import CollapseProblem
     from eurelaps_lung.runner import run_steps
@@ -74,7 +75,7 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
                   ct_emphysema=cfg.physics.ct_emphysema, setup_dir=str(cfg.setup_dir),
                   hashes=dict(lung_json=file_hash(paths["config"]), problem=file_hash(cfg.setup_dir / "problem.npz")),
                   versions=fem_versions(), source_config=str(eurelaps_config), overrides=list(overrides),
-                  prepared=time.strftime("%Y-%m-%d %H:%M:%S"))
+                  prepared=time.strftime("%Y-%m-%d %H:%M:%S"), **(extra or {}))
     paths["report"].write_text(json.dumps(report, indent=2))
     log.info("%s: %d nodes, %d tets, side %s, phi %.3f -> %s", meta["lung_id"], report["nodes"], report["tets"],
              info["side"], info["phi"], folder)
@@ -82,11 +83,19 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
 
 
 def run(ds, only=None):
-    """main_prepare.py: every lung of a DatasetConfig (only: lung ids)."""
-    if ds.kind == "labelmaps":
-        raise NotImplementedError(
-            "kind 'labelmaps' (public CTs: export the segmentations as surfaces, then the eurelaps_lung steps) is "
-            "not written yet: the datasets are still to be decided (GNN_PLAN.md 3.1, M0/M1)")
+    """main_prepare.py: every lung of a DatasetConfig (only: lung or patient ids)."""
+    if ds.kind == "surfaces":
+        from .surfaces import run as run_surfaces
+        done, failed = run_surfaces(ds, only, prepare_lung)
+    else:
+        done, failed = run_configs(ds, only)
+    log.info("prepared %d lungs, %d failed%s", len(done), len(failed),
+             "".join("\n  %s: %s" % (x["lung_id"], x["error"]) for x in failed))
+    return done, failed
+
+
+def run_configs(ds, only):
+    """kind "eurelaps_configs": one lung per eurelaps_lung config."""
     out = ds.path(ds.output_dir)
     done, failed = [], []
     for src in ds.sources:
@@ -106,6 +115,4 @@ def run(ds, only=None):
             except Exception as e:                                # one bad lung does not stop the dataset
                 log.exception("%s failed", lung_id)
                 failed.append(dict(lung_id=lung_id, error=str(e)))
-    log.info("prepared %d lungs, %d failed%s", len(done), len(failed),
-             "".join("\n  %s: %s" % (x["lung_id"], x["error"]) for x in failed))
     return done, failed

@@ -1,0 +1,9 @@
+{
+  "_comment": "IDC spie_aapm_lung_ct_challenge (51 patients on 2026-12-11)",
+  "extends": "idc_base.json",
+  "name": "spie_aapm",
+  "surfaces": {
+    "root": "/home/jovyan/Dataset_Lungs/IDC_dataset/vtk_surfaces_spie_aapm_lung_ct_challenge",
+    "ct": "/home/jovyan/Dataset_Lungs/IDC_dataset/raw_usable/spie_aapm_lung_ct_challenge/{patient}.nii.gz"
+  }
+}

@@ -19,17 +19,29 @@ The plan, the decisions and their reasons are in `GNN_PLAN.md` of the `lung_coll
 
 ## Install
 
+Server (training env `lunggnn`: conda + torch 2.13 CUDA 12.9 + PhysicsNeMo 2.3.0 + PyG + eurelaps_lung[server]
+editable + this package editable):
+
 ```bash
-# the FEM (editable while both are developed) and this package, in the same environment
-pip install -e <path>/lung_collapse[vtk,torch]
-pip install -e .            # pins eurelaps-lung by git tag otherwise (pyproject.toml)
-pip install nvidia-physicsnemo   # for the model "mgn_physicsnemo" (version to pin)
+bash env/setup_server.sh [--lung-collapse /home/jovyan/Lung_project/lung_collapse] [--cuda cu129|cu130] [--force]
+conda activate lunggnn
+python env/check_env.py            # GPU, torch_scatter, PhysicsNeMo MGN forward/backward (time, memory), FEM libraries
+python tests/test_models.py        # the contract test, mgn_physicsnemo included
+```
+
+Elsewhere (e.g. the Mac, no PhysicsNeMo):
+
+```bash
+pip install -e <path>/lung_collapse[vtk,torch]   # the FEM (editable while both are developed)
+pip install -e . --no-deps        # the pin eurelaps-lung @ git tag would replace the editable clone
+pip install -e ".[physicsnemo]"   # only where PhysicsNeMo 2.3.0 runs (torch >= 2.13, torch_scatter)
 ```
 
 ## Stages
 
 ```bash
 # 1. prepare lungs (once): eurelaps_lung config -> lungs/<lung_id>/{lung.json, static.npz, prepare_report.json}
+python main_prepare.py --config configs/datasets/idc_spie_aapm.json [--lungs CT-Training-BE001 ...]  # public CTs: training
 python main_prepare.py --config configs/datasets/cohort_v3.json            # the 16 patients, as test lungs
 
 # 2. (optional) fill the cache without training; main_train.py with data.source "online" does it itself
@@ -77,4 +89,5 @@ registries: a new component is tested without new test code. `"type": "module:Cl
 ```
 
 The real-lung tests use karl04 of the `lung_collapse` repository (`$LUNG_COLLAPSE`, default `../lung_collapse`),
-prepared under two test ids; skipped without it.
+prepared under two test ids, and its left lobes + CT as a public patient (`tests/test_prepare.py`); skipped
+without it.

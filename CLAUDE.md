@@ -28,7 +28,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | Where | Use |
 |---|---|
 | Mac, conda env `lungfem` (`/opt/miniconda3/envs/lungfem/bin/python`) | torch 2.15 (cpu / mps), `eurelaps_lung` editable from `../lung_collapse`; **no** PhysicsNeMo, PyG, DGL. All tests run here |
-| Server (`/home/jovyan`, CUDA GPU) | prepare, generation, training; data under `/home/jovyan/Dataset_Lungs/GNN/{lungs,lungs_test,cache,runs}` |
+| Server (`/home/jovyan`, CUDA GPU), conda env `lunggnn` (`env/setup_server.sh`, check `env/check_env.py`) | prepare, generation, training; torch 2.13 cu129, PhysicsNeMo 2.3.0 + PyG (torch_geometric, torch_scatter), eurelaps_lung[server] editable; data under `/home/jovyan/Dataset_Lungs/GNN/{lungs,lungs_test,cache,runs}` |
 
 ## Commands
 
@@ -36,6 +36,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 /opt/miniconda3/envs/lungfem/bin/python tests/test_config.py     # each test file runs alone (or pytest tests/)
 /opt/miniconda3/envs/lungfem/bin/python tests/test_cache.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_features.py   # vs LoadModel, mirror (real lung)
+/opt/miniconda3/envs/lungfem/bin/python tests/test_prepare.py    # kind surfaces: lobe union, karl04 left as a public lung (~1.5 min)
 /opt/miniconda3/envs/lungfem/bin/python tests/test_generate.py   # FEM runs, worker processes (~2 min)
 /opt/miniconda3/envs/lungfem/bin/python tests/test_losses.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
@@ -61,7 +62,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `registry.py` | `MODELS`, `LOSSES`, `BALANCERS`, `METRICS`: `{"type": name | "module:Class", "params": {...}}` checked against the class's `Params` |
 | `types.py` | `LungStatic`, `Load`, `Sample`, `GraphInfo`, `Batch`: what the packages exchange |
 | `versions.py`, `runner.py` | versions (eurelaps_lung + git + rules hash, torch, physicsnemo); run folder, logs, config_used |
-| `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side) |
+| `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side); `surfaces.py`: kind `surfaces` (public CTs: lobes merged into the lung, a config per side from the new-patient template) |
 | `generate/` | `sampling.py` (Sobol per lung → `Draw` → `--set` overrides), `worker.py` (`LungSolver` reused per lung, `next_task`, `worker_loop`, a subprocess), `pool.py` (`GeneratorPool`: processes, stop file) |
 | `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `dataset.py` (`GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
 | `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py` (PhysicsNeMo, lazy) |
@@ -118,5 +119,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   at epoch + 1 (vortex_shedding_mgn re-runs the saved epoch). Not taken (yet): AMP / GradScaler (the physics
   loss wants float32; possible for exp1 only), DDP (one GPU), `pin_memory` (Batch has no `pin_memory()`),
   `torch.compile`.
-- **mgn_physicsnemo is not run yet** (no PhysicsNeMo on the Mac): check its constructor against the pinned
-  version (M0); the contract test runs it when installed. `bistride_mgn_physicsnemo` raises (hierarchy not built).
+- **mgn_physicsnemo** is written against PhysicsNeMo 2.3.0 (source read 2026-12-12): same constructor arguments;
+  `forward` takes a PyG `Data` only (DGL gone) and needs torch_scatter; messages go `edge_index[0] → [1]`, as in
+  mgn_torch. Not run yet (no PhysicsNeMo on the Mac): `env/check_env.py` and the contract test run it on the
+  server. `bistride_mgn_physicsnemo` raises (hierarchy not built).

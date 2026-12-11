@@ -102,11 +102,23 @@ to the number of active terms, are logged as `train/lambda/<term>`, and are save
 
 | Key | Default | Meaning |
 |---|---|---|
-| `name` | dataset | lung ids are `<name>_<patient>`, patient ids `<name>/<patient>` |
-| `kind` | eurelaps_configs | `eurelaps_configs` (lungs given by eurelaps_lung configs) or `labelmaps` (public CTs: not written yet) |
+| `name` | dataset | lung ids are `<name>_<patient>` (kind surfaces: `<name>_<patient>_<side>`), patient ids `<name>/<patient>` |
+| `kind` | eurelaps_configs | `eurelaps_configs` (lungs given by eurelaps_lung configs: the cohort) or `surfaces` (public CTs: lobe and tree surfaces per patient) |
 | `sources[].configs` | [] | globs of eurelaps_lung configs |
 | `sources[].overrides` | [] | `--set` items, `{patient}` replaced |
 | `sources[].side` | null | left / right; null: from the geometry (the hilum is medial) |
 | `sources[].steps` | [ct, geometry, hilum, fem_setup] | eurelaps_lung steps run when problem.npz is missing |
+| `surfaces.root` | (required) | folder of the patient folders (one folder of `.vtk` surfaces per patient) |
+| `surfaces.patients` | ["*"] | globs of patient folder names |
+| `surfaces.ct` | null | the CT, `{patient}` replaced (the `ct` step: density, LAA%-950 → barrier φ) |
+| `surfaces.sides` | [left, right] | the lungs of each patient |
+| `surfaces.lobes` | TotalSegmentator names | `{left: [...], right: [...]}`: the lobe surfaces whose union is the lung |
+| `surfaces.structures` | airways, arteries, veins | the trees (hilum, clamp) |
+| `surfaces.template` | (required) | eurelaps_lung config of a new patient (`lung_collapse/configs/templates/new_patient.json`: inflated lung only, mesh 10 mm) |
+| `surfaces.overrides` | [] | `--set` on it, `{patient}` / `{side}` replaced (`physics.emphysema` is required by the barrier) |
+| `surfaces.setups_dir` | (required) | `<setups_dir>/<lung_id>/`: merged surface + `merge.json`, `eurelaps_config.json`, the eurelaps_lung output (ct, geometry, hilum, fem/setup); reused when present |
+| `surfaces.steps` | [ct, geometry, hilum, fem_setup] | eurelaps_lung steps run when problem.npz is missing |
+| `surfaces.merge_spacing_mm` | 1.0 | grid of the lobe union (masks → closing → largest component → isosurface) |
+| `surfaces.merge_closing_mm` | 3.0 | closing radius: fills the gaps along the fissures |
 | `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
 | `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |
