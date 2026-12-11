@@ -1,0 +1,11 @@
+{
+  "_comment": "Experiment 3: physics only (GNN_PLAN.md 7.3): no FEM solve for training, loads drawn on the fly with the generation law; the validation reads the FEM runs of the cache (fixed set)",
+  "extends": "base.json",
+  "run_name": "exp3_mgn_phys",
+  "data": {"source": "loads", "curriculum": {"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}},
+  "loss": {"terms": [
+    {"type": "physics_residual", "weight": 1.0, "params": {"scaling": "jacobi", "barrier_floor": 1e-3}},
+    {"type": "admissibility", "weight": 0.1, "params": {"margin": 0.01}}
+  ]},
+  "validate": {"metrics": ["nodal_error", "collapse_percent_error", "admissibility", "physics_residual"]}
+}

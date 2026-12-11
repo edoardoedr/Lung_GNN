@@ -1,0 +1,49 @@
+# NEXT
+
+Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md` 16 (in `lung_collapse`).
+
+## Done (2026-12-11, first implementation; tests on the Mac, env lungfem)
+
+- [x] M0a skeleton: config (extends, --set with list indices), registries, types, versions, runner, entry points
+      `main_prepare.py`, `main_generate.py`, `main_train.py`; contract tests looping over the registries.
+- [x] Prepare from eurelaps_lung configs (`kind: eurelaps_configs`): lung.json, static.npz, report (sign check).
+- [x] Generator: Sobol sampling per lung, reused solver = fresh solver, worker processes, cache with claims and
+      reuse rules (M2 on the Mac: karl04 only, server throughput not measured).
+- [x] Dataset / DataLoader (GNN_PLAN.md 5b): sources online / cache / loads, descriptors, fixed validation set,
+      split by patient, mirror (off by default), normaliser.
+- [x] Features v1 = LoadModel bit for bit (6 cases); the mirrored frame is an equilibrium of the mirrored problem.
+- [x] Losses `data_mse`, `physics_residual` (Jacobi, barrier floor, inverted graphs skipped), `admissibility`;
+      metrics; composite loss with schedules (M4 on FEM frames: float64 9.7e-7 mm, float32 1.3e-6 mm).
+- [x] Trainer: epochs of fixed size, validation, checkpoints, resume, metrics.csv, data_seen.jsonl.
+- [x] Loss balancers `relobralo`, `softadapt` (rewritten from PhysicsNeMo-Sym, `loss.balance`, state in the
+      checkpoint), optimiser `"module:Class"` + `optim.params`, gradient norm logged, random states in the
+      checkpoint; `configs/train/exp2_relobralo.json`.
+- [x] Two float32 bugs of `eurelaps_lung.fem.torch_physics` fixed in lung_collapse (wall field origin vs centred
+      coordinates; stencil leaving the grid) with tests there (`test_float32`, `test_wall_field_out_of_grid`).
+
+## Open decisions (the user's; GNN_PLAN.md M0)
+
+- [ ] Public datasets (names, licences, formats): then `prepare` kind `labelmaps` (export the segmentations as
+      surfaces, the eurelaps_lung steps `ct` → `fem_setup`), and the emphysema rule for them.
+- [ ] Mesh size: 10 mm (v3, the rules' calibration; recommended first) or 3.5 mm (v4). `configs/datasets/cohort_v3.json`
+      uses the v3 setups.
+- [ ] Sampling ranges: the q0 box [0.1, 1.5] is provisional (check on the first prepared public lungs).
+- [ ] PhysicsNeMo version and environment on the server (pin in pyproject.toml); then run `tests/test_models.py`
+      there (mgn_physicsnemo has never run).
+- [ ] Release `eurelaps_lung` 0.5.0 (tag `v0.5.0`), with today's torch_physics fixes; pyproject pins it.
+
+## To do
+
+- [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the
+      reports (side, phi, sign check time).
+- [ ] Server: throughput of the generator on the GPU (runs/h per worker, alone and beside a training), failures by
+      region of the parameter space (M2).
+- [ ] `main_evaluate.py` (GNN_PLAN.md 12: surrogate vs FEM and pipeline vs reality apart, leave-one-out rules,
+      learning curves on patients, per dataset, mirror ablation), `main_infer.py` (collapse % / p0 → U with the GNN
+      q0 search), `main_inverse.py` (section 11).
+- [ ] `physics_energy` loss (uniform q only), neural operators (GINO, Transolver, DeepONet: section 7.4),
+      BiStride hierarchy per lung.
+- [ ] Exp 2: fixed ramp vs ReLoBRaLo vs SoftAdapt (`exp2_data_phys.json`, `exp2_relobralo.json`); GradNorm only
+      if both fail (one extra backward per term).
+- [ ] AMP (bf16) for exp 1 only, if the GPU time per step matters (the physics loss stays float32).
+- [ ] configs/README.md generated from the dataclasses (now written by hand).

@@ -1,0 +1,5 @@
+{
+  "_comment": "Experiment 1: data loss only (GNN_PLAN.md 7.1)",
+  "extends": "base.json",
+  "run_name": "exp1_mgn"
+}

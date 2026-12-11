@@ -1,1 +1,11 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+tests/.cache/
+tests/.tmp/
+runs/
+cache/
+lungs/
 Datasets/*
+.DS_Store

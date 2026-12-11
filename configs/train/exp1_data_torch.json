@@ -1,0 +1,6 @@
+{
+  "_comment": "Experiment 1 with the plain torch MeshGraphNet (reference for the PhysicsNeMo model, GNN_PLAN.md 6.2b)",
+  "extends": "exp1_data.json",
+  "run_name": "exp1_mgn_torch",
+  "model": {"type": "mgn_torch", "params": {"hidden": 128, "blocks": 15, "aggregation": "sum"}}
+}

@@ -1,0 +1,91 @@
+"""The training end to end on the two test lungs (M2b): source cache (data + physics loss, validation, resume),
+online (the pool starts, finds the target reached, stops), loads (physics only); metrics.csv, checkpoints,
+split.json, data_seen.jsonl."""
+
+import csv
+import json
+import shutil
+
+import helpers
+from helpers import TMP
+
+from eurelaps_gnn import training
+from eurelaps_gnn.config import TrainConfig, load
+
+
+def _cfg(name, balance=None, **data):
+    cache, lungs = helpers.cache_with_runs()
+    gfile = TMP / "generate_test.json"
+    gfile.write_text(json.dumps(helpers.GEN))
+    d = dict(source="cache", lungs=[str(lungs["test_a"]), str(lungs["test_b"])],
+             split=dict(val_fraction=0.5, stratify=[]),
+             cache=dict(dir=str(helpers.CACHE), generation=helpers.GEN_NAME),
+             generate=dict(config=str(gfile), workers=1, val_runs_per_lung=2, target_runs_per_lung=helpers.N_RUNS,
+                           threads=2),
+             warmup=dict(runs_per_lung=2, timeout_s=600), steps_per_epoch=3, batch_graphs=2, loader_workers=0,
+             normaliser_frames=8)
+    d.update(data)
+    raw = dict(output_dir=str(TMP / "runs"), run_name=name, device="cpu", dtype="float32", data=d,
+               model=dict(type="mgn_torch", params=dict(hidden=16, blocks=2)),
+               loss=dict(terms=[dict(type="data_mse", weight=1.0),
+                                dict(type="physics_residual", weight=dict(schedule="linear", **{"from": 0.0},
+                                                                          to=0.1, epochs=[0, 1]))],
+                         **(dict(balance=balance) if balance else {})),
+               optim=dict(epochs=2, lr=1e-3, lr_final=1e-4),
+               validate=dict(metrics=["nodal_error", "collapse_percent_error", "admissibility", "physics_residual"]))
+    cfg, raw, _ = load(TrainConfig, raw, base_dir=TMP)
+    shutil.rmtree(cfg.run_dir, ignore_errors=True)
+    cfg.run_dir.mkdir(parents=True)
+    return cfg
+
+
+def _rows(cfg):
+    with open(cfg.run_dir / "metrics.csv") as f:
+        return list(csv.DictReader(f))
+
+
+def test_cache_source_and_resume():
+    helpers.need_case()
+    cfg = _cfg("smoke_cache", balance={"type": "relobralo"}, loader_workers=2)
+    training.run(cfg, cfg.run_dir)
+    rows = _rows(cfg)
+    assert [r["epoch"] for r in rows] == ["0", "1"], rows
+    assert float(rows[1]["train/physics_residual"]) > 0 and float(rows[1]["val/nodal_error_mean"]) > 0
+    assert "train/lambda/physics_residual" in rows[1] and "val/lambda/data_mse" not in rows[1]
+    assert float(rows[1]["train/grad_norm"]) > 0
+    import torch
+    st = torch.load(cfg.run_dir / "checkpoints/last.pt", weights_only=False)
+    assert st["loss_state"]["balancer"]["steps"] == 6 and "rng" in st
+    assert "val/collapse_percent_error_abs_mean" in rows[1] and "val/admissibility_J_min_mean" in rows[1]
+    for f in ("checkpoints/last.pt", "checkpoints/best.pt", "split.json", "data_seen.jsonl"):
+        assert (cfg.run_dir / f).is_file(), f
+    split = json.loads((cfg.run_dir / "split.json").read_text())
+    assert len(split["train"]) == 1 and len(split["val"]) == 1
+    cfg.optim.epochs = 3
+    training.run(cfg, cfg.run_dir, resume=True)
+    assert [r["epoch"] for r in _rows(cfg)] == ["0", "1", "2"]
+    return "val nodal error %.2f mm after 2 epochs" % float(rows[1]["val/nodal_error_mean"])
+
+
+def test_online_source():
+    helpers.need_case()
+    cfg = _cfg("smoke_online", source="online")
+    training.run(cfg, cfg.run_dir)
+    logs = list((cfg.run_dir / "logs").glob("generator_*.log"))
+    assert logs and "nothing left to solve" in logs[0].read_text()
+    return "pool started and stopped (target reached)"
+
+
+def test_loads_source():
+    helpers.need_case()
+    cfg = _cfg("smoke_loads", source="loads", curriculum={"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 1]}})
+    cfg.loss = dict(terms=[dict(type="physics_residual", weight=1.0), dict(type="admissibility", weight=0.1)])
+    training.run(cfg, cfg.run_dir)
+    rows = _rows(cfg)
+    assert "train/physics_residual" in rows[-1] and "val/nodal_error_mean" in rows[-1]
+    return "physics only: residual %s mm, skipped graphs %s" % (rows[-1].get("train/physics_residual/residual_mm"),
+                                                               rows[-1].get("train/physics_residual/skipped_graphs"))
+
+
+if __name__ == "__main__":
+    helpers.run(globals())

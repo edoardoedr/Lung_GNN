@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eurelaps-gnn"
+version = "0.1.0"
+description = "Graph neural network surrogate of the eurelaps_lung lung-collapse FEM"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy>=1.7",
+    "torch>=2.2",
+    # the FEM, its physics in torch (fem/torch_physics.py, >= 0.5.0) and the VTK helpers of fem/geometry.py.
+    # While developing both: pip install -e <path>/lung_collapse[vtk,torch] in the same env (overrides the pin)
+    "eurelaps-lung[vtk,torch] @ git+https://github.com/edoardoedr/lung_collapse@v0.5.0",
+]
+
+[project.optional-dependencies]
+physicsnemo = ["nvidia-physicsnemo"]   # pin the version once chosen (GNN_PLAN.md 6.2, M0)
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["eurelaps_gnn*"]

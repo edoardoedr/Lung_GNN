@@ -1,0 +1,10 @@
+{
+  "_comment": "A public dataset (CT + lungs + lobes + vessels + airways): kind labelmaps is not written yet, the datasets are still to be decided (GNN_PLAN.md 3.1, M0/M1). The keys of 'labelmaps' will be fixed with the first dataset.",
+  "name": "public_dataset",
+  "kind": "labelmaps",
+  "labelmaps": {"root": "/home/jovyan/Dataset_Lungs/public/<dataset>", "ct_glob": "*/ct.nii.gz",
+                "labels": {"lung_left": 1, "lung_right": 2, "airways": 3, "arteries": 4, "veins": 5},
+                "position": "supine", "emphysema": {"rule": "laa_threshold", "laa_percent": 10.0},
+                "lung_overrides": ["fem_setup.mesh_size_mm=10"]},
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/lungs"
+}

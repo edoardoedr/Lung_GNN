@@ -1,0 +1,17 @@
+{
+  "_comment": "The generation law: what a run is (GNN_PLAN.md 4.2, 4.3). Changing anything here needs a new cache generation name (data.cache.generation). Ranges are fixed boxes, independent of the cohort's rules (GNN_PLAN.md 3.2); the q0 box is provisional [decide] until checked on the first prepared public lungs. Keys: configs/README.md",
+  "frames": 10,
+  "max_solve_s": 60,
+  "seed": 0,
+  "sampling": {
+    "E_Pa": [160, 16000],
+    "q0": [0.1, 1.5],
+    "reference": "supine",
+    "collapse": {"supine": 0.5, "lateral_up": 0.3, "cone": 0.2},
+    "cone_deg": 30,
+    "tilt_x_deg": [-20, 20],
+    "turn": {"inflated": 0.8, "collapsing": 0.2},
+    "nu": 0.30
+  },
+  "lung_overrides": []
+}

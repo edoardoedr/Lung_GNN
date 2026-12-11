@@ -1,0 +1,53 @@
+#!/usr/bin/env python
+"""Fill the run cache without training (main_train.py with data.source "online" starts the same workers), or
+show the random config of one run (GNN_PLAN.md 4).
+
+    python main_generate.py --config configs/generate.json --lungs 'lungs/*' --cache cache --generation gen_v1 \\
+        [--workers 2] [--device cuda] [--target 200] [--val ID ...] [--set key=value ...]
+    python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from eurelaps_gnn import generate
+from eurelaps_gnn.config import GenerateConfig, PoolConfig, load
+from eurelaps_gnn.runner import setup_logging, start
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", required=True, help="the generation settings (GenerateConfig)")
+    ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE")
+    ap.add_argument("--show", nargs=2, metavar=("LUNG_FOLDER", "SEED"))
+    ap.add_argument("--lungs", nargs="*", default=[], help="globs of prepared lung folders")
+    ap.add_argument("--cache", default="cache")
+    ap.add_argument("--generation", default="gen_v1")
+    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--device", help="solver.device of the workers (cpu, cuda, cuda:1, mps)")
+    ap.add_argument("--python", help="interpreter of the workers (default: this one)")
+    ap.add_argument("--target", type=int, default=200, help="runs per lung (0: no limit)")
+    ap.add_argument("--val", nargs="*", default=[], help="validation lung ids (their seeds first)")
+    ap.add_argument("--val-runs", type=int, default=10)
+    a = ap.parse_args(argv)
+    gen, raw, base = load(GenerateConfig, a.config, a.set)
+    if a.show:
+        setup_logging()
+        d, cmd = generate.show(gen, a.show[0], int(a.show[1]))
+        print(json.dumps(d.to_dict(), indent=2))
+        print("\n# reproduce with the FEM (in lung_collapse):\n" + cmd)
+        return 0
+    if not a.lungs:
+        ap.error("--lungs is required (or --show)")
+    pool = PoolConfig(workers=a.workers, device=a.device, python=a.python, val_runs_per_lung=a.val_runs,
+                      target_runs_per_lung=a.target or None)
+    cache = Path(a.cache).resolve()
+    start(cache / a.generation / "_generate", "generate", raw)
+    generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(), cache / a.generation / "_generate" / "logs")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

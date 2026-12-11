@@ -1,0 +1,6 @@
+{
+  "_comment": "Experiment 2 with adaptive balancing: the weights of exp2 (scale of the terms) times the ReLoBRaLo multipliers (relative progress of the terms), losses/balance.py",
+  "extends": "exp2_data_phys.json",
+  "run_name": "exp2_relobralo",
+  "loss": {"balance": {"type": "relobralo", "params": {"alpha": 0.95, "rho_mean": 0.99, "temperature": 1.0}}}
+}

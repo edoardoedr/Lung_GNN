@@ -1,0 +1,11 @@
+{
+  "_comment": "Experiment 2: data + physics (GNN_PLAN.md 7.2); the physics weight ramps up over 20 epochs",
+  "extends": "base.json",
+  "run_name": "exp2_mgn",
+  "loss": {"terms": [
+    {"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}},
+    {"type": "physics_residual", "weight": {"schedule": "linear", "from": 0.0, "to": 0.1, "epochs": [0, 20]},
+     "params": {"scaling": "jacobi", "scale_mm": 10.0, "barrier_floor": 1e-3}}
+  ]},
+  "validate": {"metrics": ["nodal_error", "collapse_percent_error", "admissibility", "physics_residual"]}
+}

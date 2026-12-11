@@ -1,0 +1,112 @@
+# Configs
+
+JSON files read into dataclasses (`eurelaps_gnn/config.py`, and each component's `Params`). Unknown keys are
+errors; keys starting with `_` are comments; `"extends": "base.json"` merges a parent (the child wins, lists are
+replaced); `--set a.b=1 loss.terms.1.weight=0.3` overrides (JSON values, list items by index); relative paths are
+relative to the file. Each run writes `config_used_<stage>.json`.
+
+## generate.json (GenerateConfig): what a run is
+
+Changing anything here needs a new cache generation name (`data.cache.generation`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `frames` | 10 | load ramp lam = k / frames, k = 1..frames; each frame a sample |
+| `max_solve_s` | 60 | `solver.max_solve_s` of every frame |
+| `seed` | 0 | scrambling of the Sobol sequences (with the lung id) |
+| `sampling.E_Pa` | [160, 16000] | log-uniform E [Pa] at the lung's tissue density (200 kg/m³) → s_g = ρ̄gL/E |
+| `sampling.q0` | [0.1, 1.5] | log-uniform q0 = p0/E (provisional) |
+| `sampling.reference` | "supine" | position of the CT (a name or [x, y, z] LPS) |
+| `sampling.collapse` | {supine 0.5, lateral_up 0.3, cone 0.2} | weights of the collapse positions: supine, prone, lateral_up / lateral_down (this lung up / down), cone |
+| `sampling.cone_deg` | 30 | "cone": uniform on a cap of this angle around supine or lateral_up |
+| `sampling.tilt_x_deg` | [-20, 20] | "cone": head-up / down tilt (rotation about x) |
+| `sampling.turn` | {inflated 0.8, collapsing 0.2} | `physics.gravity.turn` weights |
+| `sampling.nu` | 0.30 | ν, or [lo, hi] uniform |
+| `lung_overrides` | [] | `--set` items on every lung.json (part of the generation: no machine settings) |
+
+## train/*.json (TrainConfig)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `output_dir`, `run_name` | runs, run | run folder `output_dir/run_name` |
+| `device` | null | null: cuda > mps > cpu |
+| `dtype` | float32 | float32 / float64 (not on mps) |
+| `seed` | 0 | |
+| `data.source` | online | `online` (starts the generator workers, reads the cache), `cache` (read only), `loads` (physics only: loads drawn on the fly, no FEM; validation from the cache) |
+| `data.lungs` | [] | globs of prepared lung folders (with static.npz) |
+| `data.exclude` | [] | lung ids |
+| `data.split.by` | patient | the two lungs of a CT on the same side (only value) |
+| `data.split.val_fraction` | 0.15 | fraction of the patients in validation |
+| `data.split.stratify` | [dataset, side] | strata of the patient draw |
+| `data.split.hold_out_dataset` | null | leave-one-dataset-out: this dataset is the validation |
+| `data.split.seed` | 0 | |
+| `data.cache.dir`, `data.cache.generation` | cache, gen_v1 | the cache generation folder |
+| `data.cache.until` | null | source `cache`: only runs finished before this unix time (reproducible) |
+| `data.cache.max_runs_per_lung` | null | ... or only the first k runs of each lung |
+| `data.generate.config` | ../generate.json | the generation law |
+| `data.generate.workers` | 2 | worker processes |
+| `data.generate.device` | null | `solver.device` of the workers (null: the FEM's standard) |
+| `data.generate.python` | null | interpreter of the workers (e.g. the FEM's env), null: this one |
+| `data.generate.solver_cache` | 4 | lungs whose solver a worker keeps |
+| `data.generate.val_runs_per_lung` | 10 | runs (seeds 0..k-1) of each validation lung: the fixed validation set |
+| `data.generate.target_runs_per_lung` | 200 | the workers stop when every training lung has them (null: never) |
+| `data.generate.threads` | null | torch threads per worker (null: cpu_count / workers) |
+| `data.warmup.runs_per_lung` | 5 | runs per training lung before the training starts |
+| `data.warmup.timeout_s` | null | |
+| `data.sampler.recent_fraction`, `recent_runs` | 0.7, 20 | share of the draws from the lung's last runs |
+| `data.sampler.keep` | [ok, failed] | run statuses used (failed runs keep their converged frames) |
+| `data.sampler.max_wall_penetration_mm`, `min_J_margin` | null | optional frame filters (J_min ≥ φ + margin) |
+| `data.steps_per_epoch` | 2000 | batches per epoch (the data keep growing) |
+| `data.augment.mirror` | false | left ↔ right mirror (an ablation) |
+| `data.batch_graphs` | 16 | graphs per batch |
+| `data.loader_workers` | 4 | DataLoader processes |
+| `data.curriculum` | null | source `loads`: `{"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}` |
+| `data.normaliser_frames` | 2000 | frames for the normalisation statistics |
+| `features.version` | 1 | FeatureSpec (`data/features.py`) |
+| `model` | mgn_torch | `{"type", "params"}` (below) |
+| `loss.terms` | data_mse | list of `{"type", "weight", "params"}`; weight a number or `{"schedule": "linear", "from", "to", "epochs": [a, b]}` / `{"schedule": "step", "epochs", "values"}` |
+| `loss.balance` | null | adaptive multipliers on top of the weights: `{"type": "relobralo" \| "softadapt", "params"}` (below); total = Σ w_i(epoch) λ_i L_i, training only (the validation loss is unbalanced) |
+| `optim.type`, `lr`, `lr_final`, `epochs`, `clip`, `weight_decay` | adam, 1e-4, 1e-6, 200, 1.0, 0 | `adam` \| `adamw` \| `"module:Class"` (any torch-style optimiser, e.g. of `physicsnemo.optim`); exponential decay lr → lr_final per epoch; `clip` null: no clipping (the gradient norm is logged anyway, `train/grad_norm`) |
+| `optim.params` | {} | extra constructor arguments, e.g. `{"fused": true}`, `{"betas": [0.9, 0.99]}` |
+| `validate.every_epochs`, `metrics`, `max_samples` | 1, [nodal_error, collapse_percent_error, admissibility], null | |
+| `checkpoint.keep`, `best_by` | [last, best], val/nodal_error_mean | |
+
+### Models (`model.type`)
+
+| Type | Params (default) |
+|---|---|
+| `mgn_physicsnemo` | hidden 128, blocks 15, mlp_layers 2, aggregation sum, activation silu |
+| `mgn_torch` | hidden 128, blocks 15, mlp_layers 2, activation silu, aggregation sum \| mean |
+| `bistride_mgn_physicsnemo` | not available yet |
+
+### Losses (`loss.terms[].type`) and metrics (`validate.metrics`)
+
+| Type | Params (default) |
+|---|---|
+| `data_mse` | scale_mm 10, surface_weight 1 |
+| `physics_residual` | scaling jacobi \| none, scale_mm 10, barrier_floor 1e-3, dtype null |
+| `admissibility` | margin 0.01 |
+| metrics | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (barrier_floor 1e-3) |
+
+### Loss balancers (`loss.balance.type`)
+
+Rewritten from PhysicsNeMo-Sym's meta-losses (same rules and defaults), `losses/balance.py`. The multipliers sum
+to the number of active terms, are logged as `train/lambda/<term>`, and are saved in the checkpoint.
+
+| Type | Params (default) | Rule |
+|---|---|---|
+| `relobralo` | alpha 0.95, rho_mean 0.99, temperature 1, eps 1e-8 | λ = α[ρ λ_prev + (1−ρ) bal(t, 0)] + (1−α) bal(t, t−1), bal(t, t') = m softmax(L(t) / (T L(t'))), ρ ~ Bernoulli(rho_mean); paper: 0.999, 0.999, 0.1 |
+| `softadapt` | beta 1, smoothing 0, eps 1e-8 | λ = m softmax(β L(t) / L(t−1)); smoothing > 0 compares moving averages (batch noise) |
+
+## datasets/*.json (DatasetConfig)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | dataset | lung ids are `<name>_<patient>`, patient ids `<name>/<patient>` |
+| `kind` | eurelaps_configs | `eurelaps_configs` (lungs given by eurelaps_lung configs) or `labelmaps` (public CTs: not written yet) |
+| `sources[].configs` | [] | globs of eurelaps_lung configs |
+| `sources[].overrides` | [] | `--set` items, `{patient}` replaced |
+| `sources[].side` | null | left / right; null: from the geometry (the hilum is medial) |
+| `sources[].steps` | [ct, geometry, hilum, fem_setup] | eurelaps_lung steps run when problem.npz is missing |
+| `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
+| `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |

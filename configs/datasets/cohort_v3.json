@@ -1,0 +1,15 @@
+{
+  "_comment": "The 16 cohort patients as TEST lungs (never training: GNN_PLAN.md 3.2), from their eurelaps_lung configs with the campaign v3 setups (10 mm, mesh decision of GNN_PLAN.md 3.1). Their own folder lungs_test/, outside the training globs. Server paths.",
+  "name": "cohort",
+  "kind": "eurelaps_configs",
+  "sources": [
+    {"configs": ["/home/jovyan/Lung_project/lung_collapse/configs/karl*.json"],
+     "overrides": ["output_dir=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v3_HD/{patient}"],
+     "steps": []},
+    {"configs": ["/home/jovyan/Lung_project/lung_collapse/configs/patient_*.json"],
+     "overrides": ["output_dir=/home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v3_CZ/{patient}"],
+     "steps": []}
+  ],
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/lungs_test",
+  "sign_check": true
+}

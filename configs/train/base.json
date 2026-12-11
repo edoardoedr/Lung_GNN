@@ -1,0 +1,31 @@
+{
+  "_comment": "Shared by the experiments (\"extends\": \"base.json\"). Server paths. Keys: configs/README.md",
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/runs",
+  "run_name": "base",
+  "device": null,
+  "dtype": "float32",
+  "seed": 0,
+  "data": {
+    "source": "online",
+    "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/*"],
+    "exclude": [],
+    "split": {"by": "patient", "val_fraction": 0.15, "stratify": ["dataset", "side"], "hold_out_dataset": null, "seed": 0},
+    "cache": {"dir": "/home/jovyan/Dataset_Lungs/GNN/cache", "generation": "gen_v1", "until": null, "max_runs_per_lung": null},
+    "generate": {"config": "../generate.json", "workers": 4, "device": "cuda", "python": null, "solver_cache": 4,
+                 "val_runs_per_lung": 10, "target_runs_per_lung": 200, "threads": null},
+    "warmup": {"runs_per_lung": 5, "timeout_s": null},
+    "sampler": {"recent_fraction": 0.7, "recent_runs": 20, "keep": ["ok", "failed"],
+                "max_wall_penetration_mm": null, "min_J_margin": null},
+    "steps_per_epoch": 2000,
+    "augment": {"mirror": false, "_comment": "an ablation (GNN_PLAN.md 3.3, 12.3): exp_mirror.json"},
+    "batch_graphs": 16,
+    "loader_workers": 4,
+    "normaliser_frames": 2000
+  },
+  "features": {"version": 1},
+  "model": {"type": "mgn_physicsnemo", "params": {"hidden": 128, "blocks": 15, "aggregation": "sum"}},
+  "loss": {"terms": [{"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}}]},
+  "optim": {"type": "adam", "lr": 1e-4, "lr_final": 1e-6, "epochs": 200, "clip": 1.0},
+  "validate": {"every_epochs": 1, "metrics": ["nodal_error", "collapse_percent_error", "admissibility"], "max_samples": null},
+  "checkpoint": {"keep": ["last", "best"], "best_by": "val/nodal_error_mean"}
+}

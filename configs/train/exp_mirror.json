@@ -1,0 +1,6 @@
+{
+  "_comment": "Mirror ablation (GNN_PLAN.md 3.3, 12.3): experiment 1 with the left <-> right mirror; compare per side on unseen patients",
+  "extends": "exp1_data.json",
+  "run_name": "exp1_mgn_mirror",
+  "data": {"augment": {"mirror": true}}
+}

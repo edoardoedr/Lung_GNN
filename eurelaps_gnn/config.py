@@ -1,0 +1,384 @@
+"""Configuration: JSON files read into dataclasses, with the conventions of eurelaps_lung.
+
+    - unknown keys are errors; keys starting with "_" are comments;
+    - "extends": "base.json" (relative to the file): deep merge, the child wins, lists are replaced;
+    - overrides "section.key=value" (value parsed as JSON, else a string; list items by index:
+      loss.terms.1.weight=0.3);
+    - paths relative to the JSON file that names them (resolved by the stage that uses them: `Config.path`).
+
+A stage config is a dataclass (TrainConfig, GenerateConfig, DatasetConfig); a component (model, loss,
+metric) declares its own `Params` dataclass and gets the "params" dict of its spec (registry.py).
+"""
+
+import copy
+import json
+import typing
+from dataclasses import MISSING, dataclass, field, fields, is_dataclass
+from pathlib import Path
+
+
+# ------------------------------------------------------------------------------------------------
+# raw JSON: extends, overrides
+# ------------------------------------------------------------------------------------------------
+def merge(base, child):
+    """Deep merge of two dicts: the child wins; dicts merged, everything else (lists too) replaced."""
+    out = copy.deepcopy(base)
+    for k, v in child.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def read_json(path, _seen=()):
+    """A JSON config with its "extends" chain resolved (the key is removed)."""
+    path = Path(path).resolve()
+    if path in _seen:
+        raise ValueError("extends: a cycle through %s" % path)
+    raw = json.loads(path.read_text())
+    if not isinstance(raw, dict):
+        raise ValueError("%s: a config is a JSON object" % path)
+    parent = raw.pop("extends", None)
+    if parent is None:
+        return raw
+    return merge(read_json(path.parent / parent, _seen + (path,)), raw)
+
+
+def _parse_value(text):
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def apply_overrides(raw, overrides):
+    """overrides: ["a.b=1", "loss.terms.1.weight=0.3", 'data.sampler={"recent_runs": 10}']. Missing dict
+    sections are created; a list is indexed by an integer key (the item must exist)."""
+    for item in overrides or ():
+        key, sep, text = item.partition("=")
+        if not sep or not key:
+            raise ValueError("--set %s: expected key=value" % item)
+        *parents, last = key.split(".")
+        node = raw
+        for k in parents:
+            if isinstance(node, list):
+                node = node[_index(node, k, item)]
+                continue
+            if node.get(k) is None:
+                node[k] = {}
+            node = node[k]
+            if not isinstance(node, (dict, list)):
+                raise ValueError("--set %s: '%s' is not a section of the config" % (item, k))
+        if isinstance(node, list):
+            node[_index(node, last, item)] = _parse_value(text)
+        else:
+            node[last] = _parse_value(text)
+    return raw
+
+
+def _index(lst, k, item):
+    try:
+        i = int(k)
+    except ValueError:
+        raise ValueError("--set %s: '%s' indexes a list: an integer" % (item, k)) from None
+    if not -len(lst) <= i < len(lst):
+        raise ValueError("--set %s: index %d out of a list of %d" % (item, i, len(lst)))
+    return i
+
+
+def strip_comments(raw):
+    """raw without the "_" keys, recursively (dicts in lists too)."""
+    if isinstance(raw, dict):
+        return {k: strip_comments(v) for k, v in raw.items() if not k.startswith("_")}
+    if isinstance(raw, list):
+        return [strip_comments(v) for v in raw]
+    return raw
+
+
+# ------------------------------------------------------------------------------------------------
+# dataclasses from dicts
+# ------------------------------------------------------------------------------------------------
+def build(cls, raw, name):
+    """A dataclass from its JSON dict: nested dataclass fields recursively, unknown keys rejected,
+    missing required keys reported with their path. Fields typed `dict` / `list` / `Any` stay raw."""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError("'%s' must be a section {...}" % name)
+    raw = {k: v for k, v in raw.items() if not k.startswith("_")}
+    hints = typing.get_type_hints(cls)
+    known = {f.name for f in fields(cls) if f.init}
+    unknown = sorted(set(raw) - known)
+    if unknown:
+        raise ValueError("unknown key(s) in '%s': %s (known: %s)" % (name, ", ".join(unknown), ", ".join(sorted(known))))
+    kw = {}
+    for f in fields(cls):
+        if not f.init:
+            continue
+        sub = "%s.%s" % (name, f.name) if name else f.name
+        if f.name not in raw:
+            if f.default is MISSING and f.default_factory is MISSING:
+                raise ValueError("'%s' is required" % sub)
+            continue
+        t = _dataclass_of(hints.get(f.name))
+        v = raw[f.name]
+        kw[f.name] = build(t, v, sub) if t is not None and (v is None or isinstance(v, dict)) else v
+    try:
+        return cls(**kw)
+    except (TypeError, ValueError) as e:
+        raise ValueError("'%s': %s" % (name or cls.__name__, e)) from None
+
+
+def _dataclass_of(t):
+    """The dataclass of a field type (X, X | None, Optional[X]), else None."""
+    if t is None:
+        return None
+    if is_dataclass(t):
+        return t
+    args = [a for a in typing.get_args(t) if a is not type(None)]
+    if len(args) == 1 and is_dataclass(args[0]):
+        return args[0]
+    return None
+
+
+def to_dict(obj):
+    """A config dataclass back to a JSON-able dict (Paths as strings)."""
+    if is_dataclass(obj):
+        return {f.name: to_dict(getattr(obj, f.name)) for f in fields(obj) if f.init}
+    if isinstance(obj, dict):
+        return {k: to_dict(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [to_dict(v) for v in obj]
+    if isinstance(obj, Path):
+        return str(obj)
+    return obj
+
+
+def resolve(base, p):
+    """A path of a config: relative to `base` (the folder of the JSON file), absolute as given, None kept."""
+    if p is None:
+        return None
+    p = Path(str(p)).expanduser()
+    return p if p.is_absolute() else (Path(base) / p).resolve()
+
+
+def load(cls, source, overrides=None, base_dir=None):
+    """(config dataclass, raw dict after extends + overrides, base folder). source: a JSON file or a dict
+    (relative paths then from base_dir, default the current folder)."""
+    if isinstance(source, dict):
+        raw, base = copy.deepcopy(source), Path(base_dir or ".").resolve()
+    else:
+        raw, base = read_json(source), Path(base_dir).resolve() if base_dir else Path(source).resolve().parent
+    raw = apply_overrides(raw, overrides)
+    cfg = build(cls, raw, "")
+    if hasattr(cfg, "base_dir"):
+        cfg.base_dir = base
+    return cfg, raw, base
+
+
+# ------------------------------------------------------------------------------------------------
+# stage configs
+# ------------------------------------------------------------------------------------------------
+@dataclass
+class SamplingConfig:
+    """The law of the random loads of a run (GNN_PLAN.md 4.3). Fixed boxes, independent of the cohort's
+    rules (3.2). E at the lung config's tissue density (200 kg/m3): s_g = rho g L / E."""
+    E_Pa: list = field(default_factory=lambda: [160.0, 16000.0])        # log-uniform (the fit bounds)
+    q0: list = field(default_factory=lambda: [0.1, 1.5])                # log-uniform, p0 / E [decide]
+    reference: str = "supine"                                           # position of the CT
+    collapse: dict = field(default_factory=lambda: {"supine": 0.5, "lateral_up": 0.3, "cone": 0.2})
+    cone_deg: float = 30.0                                              # "cone": around supine or lateral_up
+    tilt_x_deg: list = field(default_factory=lambda: [-20.0, 20.0])     # Trendelenburg, "cone" class only
+    turn: dict = field(default_factory=lambda: {"inflated": 0.8, "collapsing": 0.2})
+    nu: typing.Any = 0.30                                               # a number, or [lo, hi] uniform
+
+    def __post_init__(self):
+        for k in ("E_Pa", "q0"):
+            v = getattr(self, k)
+            if len(v) != 2 or not 0 < v[0] <= v[1]:
+                raise ValueError("sampling.%s: [lo, hi] with 0 < lo <= hi" % k)
+        bad = set(self.collapse) - {"supine", "prone", "lateral_up", "lateral_down", "cone"}
+        if bad or not self.collapse or abs(sum(self.collapse.values()) - 1) > 1e-9:
+            raise ValueError("sampling.collapse: weights of supine, prone, lateral_up, lateral_down, cone, sum 1")
+        if set(self.turn) - {"inflated", "collapsing"} or abs(sum(self.turn.values()) - 1) > 1e-9:
+            raise ValueError("sampling.turn: weights of inflated, collapsing, sum 1")
+
+
+@dataclass
+class GenerateConfig:
+    """What a run is (the generation law: changing it needs a new cache generation, GNN_PLAN.md 4.4)."""
+    frames: int = 10                    # load ramp lam = k / frames, k = 1..frames, each a sample
+    max_solve_s: float = 60.0           # solver.max_solve_s of every frame
+    seed: int = 0                       # with the lung id and the run seed: the Sobol scrambling
+    sampling: SamplingConfig = field(default_factory=SamplingConfig)
+    lung_overrides: list = field(default_factory=list)   # --set items on every lung.json (e.g. solver.device=cuda)
+    base_dir: Path = field(default=None, init=False, compare=False)
+
+    def __post_init__(self):
+        if self.frames < 1:
+            raise ValueError("frames >= 1")
+
+
+@dataclass
+class SplitConfig:
+    by: str = "patient"                 # the two lungs of a CT always together (GNN_PLAN.md 9)
+    val_fraction: float = 0.15
+    stratify: list = field(default_factory=lambda: ["dataset", "side"])
+    hold_out_dataset: str | None = None  # leave-one-dataset-out: this dataset is the validation set
+    seed: int = 0
+
+    def __post_init__(self):
+        if self.by != "patient":
+            raise ValueError("split.by: only 'patient' (a lung split would put both lungs of a CT on both sides)")
+
+
+@dataclass
+class CacheConfig:
+    dir: str = "cache"
+    generation: str = "gen_v1"
+    until: float | None = None          # source "cache": only the runs finished before this time (unix s)
+    max_runs_per_lung: int | None = None  # ... or only the first k runs of each lung
+
+
+@dataclass
+class PoolConfig:
+    config: str = "../generate.json"    # the GenerateConfig (relative to the training config)
+    workers: int = 2
+    device: str | None = None           # solver.device of the workers (null: the FEM's standard)
+    python: str | None = None           # interpreter of the workers (null: this one)
+    solver_cache: int = 4               # solvers kept per worker (one per lung)
+    val_runs_per_lung: int = 10
+    target_runs_per_lung: int | None = 200
+    threads: int | None = None          # torch threads per worker (null: cpu_count / workers)
+
+
+@dataclass
+class WarmupConfig:
+    runs_per_lung: int = 5
+    timeout_s: float | None = None      # null: wait as long as it takes
+
+
+@dataclass
+class SamplerConfig:
+    recent_fraction: float = 0.7
+    recent_runs: int = 20
+    keep: list = field(default_factory=lambda: ["ok", "failed"])
+    max_wall_penetration_mm: float | None = None
+    min_J_margin: float | None = None   # reject frames with J_min < phi + margin
+
+
+@dataclass
+class AugmentConfig:
+    mirror: bool = False                # an ablation (GNN_PLAN.md 3.3, 12.3)
+
+
+@dataclass
+class DataConfig:
+    source: str = "online"              # online | cache | loads (GNN_PLAN.md 5b.5)
+    lungs: list = field(default_factory=list)      # folders (globs) of prepared lungs
+    exclude: list = field(default_factory=list)    # lung ids
+    split: SplitConfig = field(default_factory=SplitConfig)
+    cache: CacheConfig = field(default_factory=CacheConfig)
+    generate: PoolConfig = field(default_factory=PoolConfig)
+    warmup: WarmupConfig = field(default_factory=WarmupConfig)
+    sampler: SamplerConfig = field(default_factory=SamplerConfig)
+    steps_per_epoch: int = 2000
+    augment: AugmentConfig = field(default_factory=AugmentConfig)
+    batch_graphs: int = 16
+    loader_workers: int = 4
+    curriculum: dict | None = None      # source "loads": {"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}
+    normaliser_frames: int = 2000       # frames used to fit the normalisation statistics
+
+    def __post_init__(self):
+        if self.source not in ("online", "cache", "loads"):
+            raise ValueError("data.source: online | cache | loads")
+
+
+@dataclass
+class FeaturesConfig:
+    version: int = 1
+
+
+@dataclass
+class OptimConfig:
+    type: str = "adam"
+    lr: float = 1e-4
+    lr_final: float = 1e-6              # exponential decay over the epochs
+    epochs: int = 200
+    clip: float | None = 1.0
+    weight_decay: float = 0.0
+    params: dict = field(default_factory=dict)   # extra constructor arguments of the optimiser
+
+
+@dataclass
+class ValidateConfig:
+    every_epochs: int = 1
+    metrics: list = field(default_factory=lambda: ["nodal_error", "collapse_percent_error", "admissibility"])
+    max_samples: int | None = None      # null: the whole fixed validation set
+
+
+@dataclass
+class CheckpointConfig:
+    keep: list = field(default_factory=lambda: ["last", "best"])
+    best_by: str = "val/nodal_error_mean"
+
+
+@dataclass
+class TrainConfig:
+    output_dir: str = "runs"
+    run_name: str = "run"
+    device: str | None = None           # null: cuda > mps > cpu
+    dtype: str = "float32"
+    seed: int = 0
+    data: DataConfig = field(default_factory=DataConfig)
+    features: FeaturesConfig = field(default_factory=FeaturesConfig)
+    model: dict = field(default_factory=lambda: {"type": "mgn_torch", "params": {}})
+    loss: dict = field(default_factory=lambda: {"terms": [{"type": "data_mse", "weight": 1.0}]})
+    optim: OptimConfig = field(default_factory=OptimConfig)
+    validate: ValidateConfig = field(default_factory=ValidateConfig)
+    checkpoint: CheckpointConfig = field(default_factory=CheckpointConfig)
+    base_dir: Path = field(default=None, init=False, compare=False)
+
+    def path(self, p):
+        return resolve(self.base_dir, p)
+
+    @property
+    def run_dir(self):
+        return self.path(self.output_dir) / self.run_name
+
+    def __post_init__(self):
+        if not self.run_name or "/" in self.run_name:
+            raise ValueError("run_name: a plain folder name")
+        if self.dtype not in ("float32", "float64"):
+            raise ValueError("dtype: float32 | float64")
+
+
+@dataclass
+class LungSource:
+    """One group of lungs to prepare from eurelaps_lung configs (kind "eurelaps_configs")."""
+    configs: list = field(default_factory=list)    # globs of eurelaps_lung JSON configs
+    overrides: list = field(default_factory=list)  # --set items; "{patient}" is replaced by the config's patient
+    side: str | None = None                        # left | right; null: from the geometry (hilum medial)
+    steps: list = field(default_factory=lambda: ["ct", "geometry", "hilum", "fem_setup"])  # run if problem.npz is missing
+
+
+@dataclass
+class DatasetConfig:
+    """main_prepare.py: one dataset of lungs -> prepared lung folders."""
+    name: str = "dataset"
+    kind: str = "eurelaps_configs"      # eurelaps_configs | labelmaps (public CTs: to be written, GNN_PLAN.md 3.1)
+    sources: list = field(default_factory=list)    # of LungSource dicts (kind eurelaps_configs)
+    labelmaps: dict | None = None       # kind labelmaps: root, ct_glob, labels, ... [decide: the datasets]
+    output_dir: str = "lungs"           # lungs/<lung_id>/
+    sign_check: bool = True             # one solve per lung (the sign and "a solve converges")
+    base_dir: Path = field(default=None, init=False, compare=False)
+
+    def path(self, p):
+        return resolve(self.base_dir, p)
+
+    def __post_init__(self):
+        if self.kind not in ("eurelaps_configs", "labelmaps"):
+            raise ValueError("kind: eurelaps_configs | labelmaps")
+        self.sources = [s if isinstance(s, LungSource) else build(LungSource, s, "sources.%d" % i)
+                        for i, s in enumerate(self.sources)]

@@ -1,0 +1,122 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_lung` FEM (package `eurelaps_gnn`).
+
+| File | Content |
+|---|---|
+| [README.md](README.md) | principle, install, stages, experiments, how to add a model / loss |
+| [configs/README.md](configs/README.md) | every config key with meaning and default |
+| [NEXT.md](NEXT.md) | status, open decisions, to-do |
+| `GNN_PLAN.md` in `../lung_collapse` | the plan: data, generator, features, models, losses, evaluation protocol, milestones (section numbers quoted in the code) |
+| this file | how to work here, environments, architecture, implementation notes |
+
+## Working with the user
+
+- The user writes in Italian: answer in Italian. Code, comments, docstrings, configs and docs in English.
+- **No commits unless asked.** The user commits themself.
+- **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
+- The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity
+  functions, the physics losses its `CollapseResidual`. A physics change goes there (with its tests), and the
+  user decides physics and defaults (explain the trade-off first).
+- A new or changed config key goes in its dataclass (`config.py`, or the component's `Params`), in
+  `configs/README.md` and, if user-visible, in `README.md`.
+- Optional heavy imports (physicsnemo, torch_geometric, dgl, neuraloperator, vtk via eurelaps_lung) go inside the
+  function / class that uses them.
+
+## Environments
+
+| Where | Use |
+|---|---|
+| Mac, conda env `lungfem` (`/opt/miniconda3/envs/lungfem/bin/python`) | torch 2.15 (cpu / mps), `eurelaps_lung` editable from `../lung_collapse`; **no** PhysicsNeMo, PyG, DGL. All tests run here |
+| Server (`/home/jovyan`, CUDA GPU) | prepare, generation, training; data under `/home/jovyan/Dataset_Lungs/GNN/{lungs,lungs_test,cache,runs}` |
+
+## Commands
+
+```bash
+/opt/miniconda3/envs/lungfem/bin/python tests/test_config.py     # each test file runs alone (or pytest tests/)
+/opt/miniconda3/envs/lungfem/bin/python tests/test_cache.py
+/opt/miniconda3/envs/lungfem/bin/python tests/test_features.py   # vs LoadModel, mirror (real lung)
+/opt/miniconda3/envs/lungfem/bin/python tests/test_generate.py   # FEM runs, worker processes (~2 min)
+/opt/miniconda3/envs/lungfem/bin/python tests/test_losses.py
+/opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
+/opt/miniconda3/envs/lungfem/bin/python tests/test_train.py      # the three data sources end to end
+python main_prepare.py --config configs/datasets/<d>.json [--lungs ID ...]
+python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
+python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
+python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
+```
+
+Real-lung test fixtures (`tests/helpers.py`): karl04 of `../lung_collapse/results/FEM_v3/karl04` prepared as
+`test_a` and `test_b` (same geometry, two patients, two datasets) into `tests/.tmp/lungs`, and a cache
+`tests/.tmp/cache/gen_test` with 4 runs of 3 frames per lung, built on first use (~2 min) and reused. Delete
+`tests/.tmp` after a change of `prepare/static.py`, the generator or `eurelaps_lung`'s FEM.
+
+## Architecture
+
+Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner.start` → `stage.run`):
+
+| Package | Job |
+|---|---|
+| `config.py` | JSON → dataclasses: `extends`, `--set` with list indices, unknown keys = errors, `_` comments; stage configs `DatasetConfig`, `GenerateConfig` (+ `SamplingConfig`), `TrainConfig` (+ `DataConfig` ...) |
+| `registry.py` | `MODELS`, `LOSSES`, `BALANCERS`, `METRICS`: `{"type": name | "module:Class", "params": {...}}` checked against the class's `Params` |
+| `types.py` | `LungStatic`, `Load`, `Sample`, `GraphInfo`, `Batch`: what the packages exchange |
+| `versions.py`, `runner.py` | versions (eurelaps_lung + git + rules hash, torch, physicsnemo); run folder, logs, config_used |
+| `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side) |
+| `generate/` | `sampling.py` (Sobol per lung → `Draw` → `--set` overrides), `worker.py` (`LungSolver` reused per lung, `next_task`, `worker_loop`, a subprocess), `pool.py` (`GeneratorPool`: processes, stop file) |
+| `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `dataset.py` (`GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
+| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py` (PhysicsNeMo, lazy) |
+| `losses/` | `data_mse`, `physics_residual`, `admissibility`; `CompositeLoss` (weights with schedules, optional balancer); `balance.py` (`BALANCERS`: `relobralo`, `softadapt`) |
+| `metrics/` | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (per graph) |
+| `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
+
+## Implementation notes
+
+- **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
+  line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created
+  with `O_EXCL`; stale claims (older than 2 × max_solve_s × frames + 5 min) are taken over. A generation is
+  defined by `generation.json` (the GenerateConfig without comments + eurelaps_lung version + rules hash): other
+  settings or another FEM version raise `GenerationMismatch`; a lung whose `lung.json` / `problem.npz` hash changed
+  too. `refresh()` reads only complete new lines. The index line carries per-frame `J_min`, volume ratio and wall
+  penetration, so the sampler filters frames without opening files.
+- **Samplers yield descriptors** (`("run", path, frame, mirrored)` / `("load", lung, seed, lam, mirrored)`), so the
+  DataLoader workers (persistent) never hold a stale list; each worker has its own `StaticStore` and an LRU of open
+  runs. The mirror is decided in the sampler (deterministic per epoch).
+- **Batch.graphs** holds `GraphInfo` (key, load, q per triangle, body force), not the static arrays: losses and
+  metrics take the lung from the main process's `StaticStore` (`store[key]`, `store.residual(key, device, dtype,
+  barrier_floor)`, `store.jacobi(key, nu, ...)`, cached).
+- **Generator**: one `LungSolver` per (worker, lung) (an LRU of `solver_cache`); per run `solver.reset()`,
+  `set_body` when the run has a body force, `set_regions`, then the ramp lam = k / frames warm-started. A reused
+  solver gives the fresh solver's U exactly (`test_reuse_equals_fresh`). The worker's extra overrides are
+  `solver.device` (pool config) and `solver.max_solve_s` (generation); `lung_overrides` of the generation must not
+  hold machine settings (they define the generation).
+- **Sampling** (`generate/sampling.py`): the run seed indexes a scrambled Sobol point of the lung (scramble =
+  crc32(generation seed / lung id)); E and q0 log-uniform in fixed boxes; position classes by weights;
+  "lateral_up" = the side that puts this lung up (left lung up = gravity −x). `predict_command` gives the
+  `main_predict.py` command of a run (lung_collapse).
+- **Physics loss and inverted tets**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`); it is skipped
+  and counted (`skipped_graphs`), the `admissibility` term (det F only, always finite) brings it back.
+- **float32**: the residual of a FEM state in float32 is 1.3e-6 mm (Jacobi-scaled), float64 9.7e-7 mm. Two float32
+  bugs of `eurelaps_lung.fem.torch_physics` were found here and fixed there (2026-12-11): the wall field read
+  TorchFEM's centred coordinates against its absolute origin, and its stencil could leave the grid.
+- **Normaliser**: inputs mean / SD per channel, output scale only (mean 0) so the clamp acts on mm; fitted on
+  `data.normaliser_frames` frames at the start, frozen, in the model's state (buffers `norm.*`).
+- **Splits**: by patient (`prepare_report.json` `patient_id`), stratified by `split.stratify` with the rounding
+  carried across strata; `hold_out_dataset` = leave-one-dataset-out. Written to `split.json`.
+- **What comes from PhysicsNeMo and what not**: the models (`mgn_physicsnemo`); any of its optimisers through
+  `optim.type: "module:Class"`. Not its losses: the data term is a few lines, the physics is the FEM's residual
+  (PhysicsNeMo-Sym's PDEs would be another physics). The balancers ReLoBRaLo and SoftAdapt are rewritten from
+  PhysicsNeMo-Sym (same rules and defaults, numpy, testable on the Mac). GradNorm (needs per-term gradients of
+  the shared weights, one extra backward per term) is not written.
+- **Loss balancer**: one call of `CompositeLoss` = one balancer step, so call it once per training batch; the
+  validation `CompositeLoss` is built with `balance=False`. It sees the raw L_i (not w_i L_i: a weight schedule
+  is not a change of the loss); a step with a term ≤ 0 or non-finite (physics_residual with all graphs
+  skipped) is not recorded and reuses the last multipliers; a term switched on later starts at λ = 1.
+- **The training loop vs the PhysicsNeMo MeshGraphNet examples** (vortex_shedding_mgn, deforming_plate, read
+  2026-12-11): same Adam + exponential decay (theirs per step, ours per epoch of fixed steps); ours adds what they
+  lack: seeding, validation in `eval()` / `no_grad`, gradient clipping and its logged norm, stop on a
+  non-finite loss or gradient, atomic checkpoints with the scheduler, the balancer and the random states, resume
+  at epoch + 1 (vortex_shedding_mgn re-runs the saved epoch). Not taken (yet): AMP / GradScaler (the physics
+  loss wants float32; possible for exp1 only), DDP (one GPU), `pin_memory` (Batch has no `pin_memory()`),
+  `torch.compile`.
+- **mgn_physicsnemo is not run yet** (no PhysicsNeMo on the Mac): check its constructor against the pinned
+  version (M0); the contract test runs it when installed. `bistride_mgn_physicsnemo` raises (hierarchy not built).
