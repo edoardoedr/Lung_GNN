@@ -49,7 +49,9 @@ python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume
 
 Real-lung test fixtures (`tests/helpers.py`): karl04 of `../lung_collapse/results/FEM_v3/karl04` prepared as
 `test_a` and `test_b` (same geometry, two patients, two datasets) into `tests/.tmp/lungs`, and a cache
-`tests/.tmp/cache/gen_test` with 4 runs of 3 frames per lung, built on first use (~2 min) and reused. Delete
+`tests/.tmp/cache/gen_test` with 4 runs of 3 frames per lung, built on first use (~2 min) and reused. The
+fixtures' FEM is cpu + float64 + SciPy (identical everywhere); on the server `GNN_TEST_DEVICE=cuda` (fixtures in
+`tests/.tmp_cuda`), with `GNN_TEST_CASE` / `GNN_TEST_DATA` pointing at karl04's v3 folder and surfaces. Delete
 `tests/.tmp` after a change of `prepare/static.py`, the generator or `eurelaps_lung`'s FEM.
 
 ## Architecture

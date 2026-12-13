@@ -63,15 +63,21 @@ PY="$PREFIX/bin/python"
 echo "python: $PY"
 "$PY" -m pip install -U pip
 
-step 1 "torch $TORCH ($CUDA wheels), then pinned so that nothing below replaces it"
-"$PY" -m pip install "torch==$TORCH" --index-url "https://download.pytorch.org/whl/$CUDA"
+# torchvision too, from the same index: PhysicsNeMo imports timm, timm imports torchvision, and a PyPI torchvision
+# is built for another CUDA than this torch ("operator torchvision::nms does not exist", 2026-12-13)
+step 1 "torch $TORCH + torchvision ($CUDA wheels), then pinned so that nothing below replaces them"
+"$PY" -m pip install "torch==$TORCH" torchvision --index-url "https://download.pytorch.org/whl/$CUDA"
 TV=$("$PY" -c "import torch; print(torch.__version__.split('+')[0])")
 PIN=$(mktemp)
-echo "torch==$("$PY" -c 'import torch; print(torch.__version__)')" > "$PIN"
+"$PY" -c "import torch, torchvision; print('torch==%s\ntorchvision==%s' % (torch.__version__, torchvision.__version__))" > "$PIN"
+cat "$PIN"
 "$PY" -c "
 import torch
 assert torch.cuda.is_available(), 'torch sees no GPU'
-print('torch', torch.__version__, 'CUDA', torch.version.cuda, torch.cuda.get_device_name(0))"
+print('torch', torch.__version__, 'CUDA', torch.version.cuda, torch.cuda.get_device_name(0))
+import torchvision
+torchvision.ops.nms(torch.zeros(1, 4, device='cuda'), torch.ones(1, device='cuda'), 0.5)
+print('torchvision', torchvision.__version__, 'ops on cuda: ok')"
 
 # torch_scatter: the PyG wheel of this torch / CUDA if there is one, else built for the CPU only (sum / mean, the
 # only reductions MeshGraphNet uses, are plain torch scatter_add_ there and run on the GPU as well)
@@ -91,8 +97,11 @@ step 4 "eurelaps_lung[server] (editable, $LC) and eurelaps_gnn (editable)"
 "$PY" -m pip install -e "$LC[server]" -c "$PIN"
 "$PY" -m pip install -e "$HERE" --no-deps
 "$PY" -m pip install pytest -c "$PIN"
-"$PY" -m pip check || echo "(pip check: see above)"
+"$PY" -m pip check || echo "(pip check failed: pip crashes on the itk wheel tag, harmless; else see above)"
 
+# Warp from PyPI is built for CUDA 13: with a CUDA 12 driver it warns and runs on the CPU only. Not used here: in
+# eurelaps_lung it is only the optional solver.core "warp" (we use "torch"); PhysicsNeMo's MeshGraphNet does not
+# need it.
 step 5 "check"
 "$PY" "$HERE/env/check_env.py"
 echo
