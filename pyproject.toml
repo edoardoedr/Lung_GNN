@@ -11,9 +11,9 @@ dependencies = [
     "numpy",
     "scipy>=1.7",
     "torch>=2.2",
-    # the FEM, its physics in torch (fem/torch_physics.py, >= 0.5.0) and the VTK helpers of fem/geometry.py.
+    # the FEM, its physics in torch (fem/torch_physics.py) and the VTK helpers of fem/geometry.py.
     # While developing both: pip install -e <path>/lung_collapse[vtk,torch] in the same env (overrides the pin)
-    "eurelaps-lung[vtk,torch] @ git+https://github.com/edoardoedr/lung_collapse@v0.5.0",
+    "eurelaps-lung[vtk,torch] @ git+https://github.com/edoardoedr/lung_collapse@v0.6.2",
 ]
 
 [project.optional-dependencies]

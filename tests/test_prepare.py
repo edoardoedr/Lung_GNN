@@ -93,5 +93,25 @@ def test_surfaces_dataset():
         rep["nodes"], rep["tets"], rep["ct_density"], rep["ct_emphysema"] or 0, rep["phi"], rep.get("sign_check_s"))
 
 
+def test_accurate_model_refused():
+    """A lung with a structure of its own material (eurelaps_lung's accurate model) is refused: the GNN covers the
+    fast model only (data/static.require_fast)."""
+    from eurelaps_lung.config import load_config
+    from eurelaps_gnn.data.static import require_fast
+    if not (LC / "configs/karl04.json").is_file():
+        raise Skip("no karl04 config")
+    base = ["data_dir=%s" % SRC, "output_dir=%s" % (TMP / "accurate")]
+    assert require_fast(load_config(LC / "configs/karl04.json", base), "fast").model == "fast"
+    for rep in ("fraction", "conforming"):
+        cfg = load_config(LC / "configs/karl04.json", base + [
+            'inputs.airways="lung_airways.vtk"', 'physics.materials.airways={"E_ratio": 5.0, "nu": 0.3}',
+            'fem_setup.structures={"representation": "%s"}' % rep])
+        try:
+            require_fast(cfg, rep)
+            raise AssertionError("accurate model (%s) accepted" % rep)
+        except ValueError as e:
+            assert "fast model only" in str(e)
+
+
 if __name__ == "__main__":
     helpers.run(globals())

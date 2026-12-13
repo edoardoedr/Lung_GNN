@@ -46,7 +46,8 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
     from eurelaps_lung.fem.problem import CollapseProblem
     from eurelaps_lung.runner import run_steps
 
-    cfg = load_config(eurelaps_config, overrides)
+    from ..data.static import require_fast
+    cfg = require_fast(load_config(eurelaps_config, overrides), meta["lung_id"])
     if not (cfg.setup_dir / "problem.npz").is_file():
         if not steps:
             raise FileNotFoundError("%s: no problem.npz and no steps to build it" % cfg.setup_dir)

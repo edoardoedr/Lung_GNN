@@ -27,22 +27,26 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 
 ## Decided (2026-12-12)
 
+- eurelaps_lung 0.6.2 (tags v0.6.0-v0.6.2, 2026-12-13), pinned in pyproject.toml. What changed for the GNN: the
+  accurate model (airway / vessel trees with a material of their own, `conforming` or `fraction`), not used: the
+  public lungs come from the new-patient template (fast model), and `data/static.require_fast` refuses an accurate
+  lung in prepare, the generator and the store; `problem.npz` has `tet_label`; `CollapseResidual` takes
+  `structure_fraction`; solver defaults (Apple Accelerate LU, `newton_reuse` 0.8 only with it on >= 30k free
+  dofs: never on our 10 mm lungs, never on the server). The whole suite passes on 0.6.2 with the same numbers;
+  `tests/.tmp` rebuilt. A cache generation records the version: none built on an older one.
+
 - Training data: the IDC datasets on the server (`Dataset_Lungs/IDC_dataset`): spie_aapm_lung_ct_challenge (51
   patients), nsclc_radiogenomics (16), anti_pd_1_lung (1) = 68 patients, 136 lungs; `configs/datasets/idc_*.json`.
 - Emphysema: no, for every public lung (`physics.emphysema=false`).
 - Mesh: 10 mm (v3, the rules' calibration) to start.
-- PhysicsNeMo 2.3.0 (latest, 2026-11-21; PyG backend only), training env `lunggnn` (conda, `env/`).
+- PhysicsNeMo 2.3.0 (latest, 2026-11-21; PyG backend only), training env `lunggnn` (conda, `env/`): built on the
+  server 2026-12-12 (driver 535, A100 MIG 3g.40gb), `env/check_env.py` and `tests/test_models.py` pass there.
 
 ## Open decisions (the user's; GNN_PLAN.md M0)
 
 - [ ] Sampling ranges: the q0 box [0.1, 1.5] is provisional (check on the first prepared public lungs).
-- [ ] Release `eurelaps_lung` 0.5.0 (tag `v0.5.0`), with today's torch_physics fixes; pyproject pins it.
 
 ## To do
-
-- [ ] Server: `bash env/setup_server.sh` (env `lunggnn`: torch 2.13 cu129, PhysicsNeMo 2.3.0 pinned, PyG), then
-      `python env/check_env.py` (GPU step time / memory of a 16 x 1200-node batch) and `tests/test_models.py`
-      (mgn_physicsnemo has never run). Watch: whether torch_scatter had a wheel or was built (CPU kernels).
 
 - [ ] Server: `main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs <5 patients>` (M1), check the
       reports (`merge.volume_ratio` ~1.00–1.03, nodes, side, ct_density, phi, sign check), the merged surfaces in

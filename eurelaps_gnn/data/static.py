@@ -95,6 +95,17 @@ def mirror_problem(problem):
     return p
 
 
+def require_fast(cfg, where):
+    """The GNN is a surrogate of eurelaps_lung's fast model (the lung alone): a lung whose config gives a structure
+    a material of its own (the accurate model, eurelaps_lung >= 0.5.0) is refused. Its mesh (conforming: refined
+    and tagged tetrahedra) or stiffness (fraction: per-tet scale from the structures) is not in the features, the
+    mirror or the residual (CollapseResidual takes structure_fraction but not structure_materials)."""
+    if getattr(cfg, "model", "fast") != "fast":
+        raise ValueError("%s: model %s (structures with a material of their own: %s); the GNN covers the fast model "
+                         "only" % (where, cfg.model, ", ".join(cfg.own_materials)))
+    return cfg
+
+
 class StaticStore:
     """The lungs of a process by (lung_id, mirrored), and their FEM residuals by device / dtype."""
 
@@ -123,7 +134,7 @@ class StaticStore:
     def eurelaps_config(self, lung_id):
         if lung_id not in self._cfg:
             from eurelaps_lung.config import load_config
-            self._cfg[lung_id] = load_config(self.folders[lung_id] / "lung.json")
+            self._cfg[lung_id] = require_fast(load_config(self.folders[lung_id] / "lung.json"), lung_id)
         return self._cfg[lung_id]
 
     def problem(self, lung_id, mirrored=False):

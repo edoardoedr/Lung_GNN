@@ -94,6 +94,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   crc32(generation seed / lung id)); E and q0 log-uniform in fixed boxes; position classes by weights;
   "lateral_up" = the side that puts this lung up (left lung up = gravity −x). `predict_command` gives the
   `main_predict.py` command of a run (lung_collapse).
+- **Fast model only**: since eurelaps_lung 0.5.0 a config may give the airway / vessel trees a material of their
+  own (the accurate model: conforming mesh with tagged tets, or a per-tet stiffness fraction). The features, the
+  mirror and the residual know none of it, so `data/static.require_fast` refuses such a lung (prepare, generator
+  worker, StaticStore). Lifting it needs structure features and the structures in `CollapseResidual` (which takes
+  `structure_fraction`, not `structure_materials`).
 - **Physics loss and inverted tets**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`); it is skipped
   and counted (`skipped_graphs`), the `admissibility` term (det F only, always finite) brings it back.
 - **float32**: the residual of a FEM state in float32 is 1.3e-6 mm (Jacobi-scaled), float64 9.7e-7 mm. Two float32
