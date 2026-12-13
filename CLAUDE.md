@@ -128,5 +128,5 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   `torch.compile`.
 - **mgn_physicsnemo** is written against PhysicsNeMo 2.3.0 (source read 2026-12-12): same constructor arguments;
   `forward` takes a PyG `Data` only (DGL gone) and needs torch_scatter; messages go `edge_index[0] → [1]`, as in
-  mgn_torch. Not run yet (no PhysicsNeMo on the Mac): `env/check_env.py` and the contract test run it on the
-  server. `bistride_mgn_physicsnemo` raises (hierarchy not built).
+  mgn_torch. Runs on the server (2026-12-14: `env/check_env.py` 0.48 s / step and 16.4 GB for 16 graphs x 1200
+  nodes on the A100 MIG 3g.40gb; the contract test passes); not on the Mac (no PhysicsNeMo). `bistride_mgn_physicsnemo` raises (hierarchy not built).

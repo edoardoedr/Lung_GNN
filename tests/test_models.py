@@ -40,7 +40,7 @@ def test_contract_every_model():
             continue
         U = m(b)
         assert U.shape == (b.x.shape[0], 3) and torch.isfinite(U).all(), name
-        assert float(U[b.clamped].abs().max()) == 0.0, name
+        assert float(U[b.clamped].detach().abs().max()) == 0.0, name
         U.pow(2).mean().backward()
         g = [p.grad for p in m.parameters() if p.requires_grad]
         assert g and all(x is not None and torch.isfinite(x).all() for x in g), name

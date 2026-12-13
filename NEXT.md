@@ -40,7 +40,9 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 - Emphysema: no, for every public lung (`physics.emphysema=false`).
 - Mesh: 10 mm (v3, the rules' calibration) to start.
 - PhysicsNeMo 2.3.0 (latest, 2026-11-21; PyG backend only), training env `lunggnn` (conda, `env/`): built on the
-  server 2026-12-12 (driver 535, A100 MIG 3g.40gb), `env/check_env.py` and `tests/test_models.py` pass there.
+  server 2026-12-12 (driver 535, A100 MIG 3g.40gb), `env/check_env.py` and `tests/test_models.py` pass there
+  (2026-12-14: mgn_physicsnemo runs for the first time; MGN 15 x 128 on 16 graphs x 1200 nodes: 0.48 s / step,
+  16.4 GB; torchvision must come from the cu129 index with torch; the test fixtures with `GNN_TEST_DEVICE=cuda`).
 
 ## Open decisions (the user's; GNN_PLAN.md M0)
 
