@@ -9,3 +9,4 @@ cache/
 lungs/
 Datasets/*
 .DS_Store
+env/setup_*.log

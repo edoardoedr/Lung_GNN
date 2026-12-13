@@ -5,7 +5,8 @@
 #   bash env/setup_server.sh [--name lunggnn] [--lung-collapse /home/jovyan/Lung_project/lung_collapse]
 #                            [--cuda cu129|cu130] [--torch 2.13.*] [--force]
 #
-# Then: conda activate lunggnn && python env/check_env.py && python tests/test_models.py
+# It ends with env/check_env.py; everything goes to env/setup_<name>.log, and a failure names the step and line.
+# Then: conda activate lunggnn && python tests/test_models.py
 set -euo pipefail
 
 NAME=lunggnn
@@ -25,6 +26,11 @@ while [ $# -gt 0 ]; do
 done
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 
+LOG="$HERE/env/setup_$NAME.log"
+exec > >(tee "$LOG") 2>&1
+trap 'echo; echo "== FAILED at line $LINENO: $BASH_COMMAND"; echo "== log: $LOG"' ERR
+step() { echo; echo "== [$1] $2"; }
+
 [ -f "$LC/pyproject.toml" ] || { echo "no lung_collapse clone at $LC (--lung-collapse)"; exit 1; }
 
 # CUDA wheels: cu129 (PhysicsNeMo's choice for CUDA 12). The wheels carry their CUDA runtime; CUDA's minor
@@ -43,40 +49,51 @@ fi
 echo "== env $NAME, torch $TORCH $CUDA, lung_collapse $LC"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 
-source "$(conda info --base)/etc/profile.d/conda.sh"
+# conda only creates the env; no `conda activate` in this script (its hooks break under set -u, which is where the
+# first version stopped): the env's python is called directly
+step 0 "conda env $NAME"
 if conda env list | awk '{print $1}' | grep -qx "$NAME"; then
   if [ $FORCE = 1 ]; then conda env remove -y -n "$NAME"; else
     echo "env $NAME exists: --force to rebuild it, or --name another"; exit 1; fi
 fi
 conda env create -n "$NAME" -f "$HERE/env/environment.yml"
-conda activate "$NAME"
-python -m pip install -U pip
+PREFIX=$(conda env list | awk -v n="$NAME" '$1 == n {print $NF}')
+PY="$PREFIX/bin/python"
+[ -x "$PY" ] || { echo "no python in '$PREFIX'"; exit 1; }
+echo "python: $PY"
+"$PY" -m pip install -U pip
 
-# 1. torch from the PyTorch index; then pinned so that nothing below replaces it with another build
-python -m pip install "torch==$TORCH" --index-url "https://download.pytorch.org/whl/$CUDA"
-TV=$(python -c "import torch; print(torch.__version__.split('+')[0])")
-PIN=$(mktemp); echo "torch==$(python -c 'import torch; print(torch.__version__)')" > "$PIN"
-python - <<'EOF'
+step 1 "torch $TORCH ($CUDA wheels), then pinned so that nothing below replaces it"
+"$PY" -m pip install "torch==$TORCH" --index-url "https://download.pytorch.org/whl/$CUDA"
+TV=$("$PY" -c "import torch; print(torch.__version__.split('+')[0])")
+PIN=$(mktemp)
+echo "torch==$("$PY" -c 'import torch; print(torch.__version__)')" > "$PIN"
+"$PY" -c "
 import torch
-assert torch.cuda.is_available(), "torch sees no GPU"
-print("torch", torch.__version__, "CUDA", torch.version.cuda, torch.cuda.get_device_name(0))
-EOF
+assert torch.cuda.is_available(), 'torch sees no GPU'
+print('torch', torch.__version__, 'CUDA', torch.version.cuda, torch.cuda.get_device_name(0))"
 
-# 2. torch_scatter: the PyG wheel of this torch / CUDA if there is one, else built for the CPU only (sum / mean,
-#    the only reductions MeshGraphNet uses, are plain torch scatter_add_ there and run on the GPU as well)
-if ! python -m pip install torch_scatter -c "$PIN" -f "https://data.pyg.org/whl/torch-${TV}+${CUDA}.html" --only-binary torch_scatter; then
+# torch_scatter: the PyG wheel of this torch / CUDA if there is one, else built for the CPU only (sum / mean, the
+# only reductions MeshGraphNet uses, are plain torch scatter_add_ there and run on the GPU as well)
+step 2 "torch_scatter"
+if ! "$PY" -m pip install torch_scatter -c "$PIN" -f "https://data.pyg.org/whl/torch-${TV}+${CUDA}.html" \
+     --only-binary torch_scatter; then
   echo "== no torch_scatter wheel for torch $TV $CUDA: building it (CPU kernels)"
-  FORCE_ONLY_CPU=1 python -m pip install torch_scatter -c "$PIN" --no-build-isolation --no-binary torch_scatter
+  FORCE_ONLY_CPU=1 "$PY" -m pip install torch_scatter -c "$PIN" --no-build-isolation --no-binary torch_scatter
 fi
 
-# 3. PhysicsNeMo and PyG (pure Python); torch stays the one above
-python -m pip install "nvidia-physicsnemo==2.3.0" "torch_geometric>=2.8" -c "$PIN"
+step 3 "PhysicsNeMo 2.3.0 and torch_geometric"
+"$PY" -m pip install "nvidia-physicsnemo==2.3.0" "torch_geometric>=2.8" -c "$PIN"
 
-# 4. the FEM (editable: the GNN follows the clone), then the GNN without its dependencies: they are all in by
-#    now, and its pin eurelaps-lung @ git tag would replace the editable clone (or fail while the tag is missing)
-python -m pip install -e "$LC[server]" -c "$PIN"
-python -m pip install -e "$HERE" --no-deps
-python -m pip install pytest -c "$PIN"
+# the FEM (editable: the GNN follows the clone), then the GNN without its dependencies: they are all in by now, and
+# its pin eurelaps-lung @ git tag would replace the editable clone
+step 4 "eurelaps_lung[server] (editable, $LC) and eurelaps_gnn (editable)"
+"$PY" -m pip install -e "$LC[server]" -c "$PIN"
+"$PY" -m pip install -e "$HERE" --no-deps
+"$PY" -m pip install pytest -c "$PIN"
+"$PY" -m pip check || echo "(pip check: see above)"
 
-python -m pip check || echo "(pip check: see above)"
-echo "== done: conda activate $NAME && python $HERE/env/check_env.py && python $HERE/tests/test_models.py"
+step 5 "check"
+"$PY" "$HERE/env/check_env.py"
+echo
+echo "== done (log: $LOG). Now: conda activate $NAME"
