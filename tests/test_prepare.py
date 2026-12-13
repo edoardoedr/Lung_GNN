@@ -113,5 +113,29 @@ def test_accurate_model_refused():
             assert "fast model only" in str(e)
 
 
+def test_failed_step_does_not_stop_the_dataset():
+    """eurelaps_lung's run_steps exits (sys.exit) on a failed step: that lung fails, the next ones are prepared."""
+    need_inputs()
+    from unittest import mock
+    from eurelaps_gnn import prepare
+    test_surfaces_dataset()                            # P001 prepared (reused when it is there)
+    ds = dataset()
+    p2 = PUBLIC / "surfaces" / "P000"                  # sorted first, its setup not built: run_steps is called
+    p2.mkdir(parents=True, exist_ok=True)
+    for f in LEFT + TREES:
+        if not (p2 / f).exists():
+            shutil.copy(SRC / f, p2 / f)
+    import eurelaps_lung.runner as runner
+
+    def failing(cfg, steps):
+        raise SystemExit(1)
+    with mock.patch.object(runner, "run_steps", failing):
+        done, failed = prepare.run(ds)
+    assert [f["lung_id"] for f in failed] == ["pub_P000_left"] and "steps" in failed[0]["error"], failed
+    assert [d["lung_id"] for d in done] == ["pub_P001_left"], done
+    shutil.rmtree(p2)
+    shutil.rmtree(PUBLIC / "setups" / "pub_P000_left", ignore_errors=True)
+
+
 if __name__ == "__main__":
     helpers.run(globals())
