@@ -142,7 +142,22 @@ def test_split_by_patient():
     assert split_lungs(meta, SplitConfig(val_fraction=0.25))[1] == val    # deterministic
     _, val2, _ = split_lungs(meta, SplitConfig(hold_out_dataset="B"))
     assert {meta[l]["dataset"] for l in val2} == {"B"} and len(val2) == 12
-    return "5 of 20 patients (both lungs each) in validation"
+    # learning curve: nested prefixes of a fixed order, same validation, the datasets' proportions kept
+    subsets = {}
+    for k in (3, 6, 10, 15):
+        tr, va, r = split_lungs(meta, SplitConfig(val_fraction=0.25, train_patients=k))
+        assert va == val and len(tr) == 2 * k and set(tr) <= set(train), k
+        assert sum(v == "unused" for v in r["patients"].values()) == 15 - k
+        subsets[k] = {meta[l]["patient_id"] for l in tr}
+    assert subsets[3] < subsets[6] < subsets[10] < subsets[15] == pt
+    n_b = sum(p.startswith("B/") for p in subsets[6])
+    assert n_b == round(6 * sum(p.startswith("B/") for p in pt) / len(pt)), subsets[6]
+    try:
+        split_lungs(meta, SplitConfig(val_fraction=0.25, train_patients=16))
+        raise AssertionError("more training patients than there are was accepted")
+    except ValueError:
+        pass
+    return "5 of 20 patients (both lungs each) in validation; nested training subsets 3 < 6 < 10 < 15"
 
 
 def test_sampler():

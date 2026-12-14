@@ -88,6 +88,16 @@ runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv
 | `train/exp3_phys.json` | physics only: loads drawn on the fly, no FEM for training (`data.source: "loads"`) |
 | `train/exp_mirror.json` | left ↔ right mirror ablation |
 
+All extend `train/base.json`: FEM runs from the cache `gen_v1`, 500 steps x 16 graphs x 100 epochs (~8 h on the
+server's A100 MIG), validation every 5 epochs. The learning curve on the patients (GNN_PLAN.md 12.3) is
+experiment 1 on nested subsets of the training patients, the validation unchanged:
+
+```bash
+for k in 10 20 40; do
+  python main_train.py --config configs/train/exp1_data.json --set data.split.train_patients=$k run_name=exp1_lc$k
+done                                # + exp1 itself (all the training patients)
+```
+
 ## Adding a model or a loss
 
 One file with a registered class (`@MODELS.register("name")` with a `Params` dataclass and `core`, or

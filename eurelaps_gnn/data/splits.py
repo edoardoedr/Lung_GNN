@@ -45,9 +45,37 @@ def split_lungs(meta, cfg):
                 k = len(ps) - 1                       # keep at least one training patient
             carry = want - k
             val_p.update(ps[:k])
-    train = sorted(i for p, ids in patients.items() if p not in val_p for i in ids)
+    train_p = training_order([p for p in sorted(patients) if p not in val_p], pdata, cfg.seed)
+    used = train_p
+    if cfg.train_patients is not None:
+        if cfg.train_patients > len(train_p):
+            raise ValueError("split.train_patients %d: only %d training patients" % (cfg.train_patients, len(train_p)))
+        used = train_p[:cfg.train_patients]
+    used_set = set(used)
+    train = sorted(i for p in used for i in patients[p])
     val = sorted(i for p, ids in patients.items() if p in val_p for i in ids)
+    status = lambda p: "val" if p in val_p else ("train" if p in used_set else "unused")
     record = dict(by="patient", hold_out_dataset=cfg.hold_out_dataset, seed=cfg.seed,
-                  patients={p: ("val" if p in val_p else "train") for p in sorted(patients)},
-                  train=train, val=val)
+                  train_patients=cfg.train_patients, train_order=train_p,
+                  patients={p: status(p) for p in sorted(patients)}, train=train, val=val)
     return train, val, record
+
+
+def training_order(train_p, pdata, seed):
+    """The training patients in a fixed order whose every prefix keeps the datasets' proportions (split.
+    train_patients takes a prefix: the subsets of a learning curve are nested, and the validation set is the
+    same for all of them). Shuffled within each dataset (seed), then interleaved: the next patient comes from the
+    dataset furthest below its share."""
+    by = {}
+    for p in train_p:
+        by.setdefault(pdata[p]["dataset"], []).append(p)
+    rng = np.random.default_rng((seed, 1))
+    for d in sorted(by):
+        rng.shuffle(by[d])
+    taken = {d: 0 for d in by}
+    out = []
+    while len(out) < len(train_p):
+        d = min((d for d in sorted(by) if taken[d] < len(by[d])), key=lambda d: (taken[d] + 1) / len(by[d]))
+        out.append(by[d][taken[d]])
+        taken[d] += 1
+    return out

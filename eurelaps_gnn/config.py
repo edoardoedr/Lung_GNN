@@ -229,10 +229,13 @@ class SplitConfig:
     stratify: list = field(default_factory=lambda: ["dataset", "side"])
     hold_out_dataset: str | None = None  # leave-one-dataset-out: this dataset is the validation set
     seed: int = 0
+    train_patients: int | None = None   # learning curve: the first k training patients of a fixed order (nested)
 
     def __post_init__(self):
         if self.by != "patient":
             raise ValueError("split.by: only 'patient' (a lung split would put both lungs of a CT on both sides)")
+        if self.train_patients is not None and self.train_patients < 1:
+            raise ValueError("split.train_patients: >= 1 or null (all)")
 
 
 @dataclass

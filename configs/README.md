@@ -40,6 +40,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.split.val_fraction` | 0.15 | fraction of the patients in validation |
 | `data.split.stratify` | [dataset, side] | strata of the patient draw |
 | `data.split.hold_out_dataset` | null | leave-one-dataset-out: this dataset is the validation |
+| `data.split.train_patients` | null | learning curve (GNN_PLAN.md 12.3): only the first k training patients of a fixed order (`split.json` `train_order`: shuffled per dataset with `seed`, interleaved so that every prefix keeps the datasets' proportions). The subsets of k = 10, 20, 40 are nested and the validation set is the same for all; null: all |
 | `data.split.seed` | 0 | |
 | `data.cache.dir`, `data.cache.generation` | cache, gen_v1 | the cache generation folder |
 | `data.cache.until` | null | source `cache`: only runs finished before this unix time (reproducible) |
