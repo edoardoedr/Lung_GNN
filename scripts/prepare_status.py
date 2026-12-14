@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Where a prepare is, from another terminal: per dataset the lungs done / to do, the lung being prepared and for
-how long, the ETA, and the failed lungs with the step and the error (main_prepare.py's progress files
+"""Where a prepare is, from another terminal: per dataset the lungs done / to do, the lungs being prepared and for
+how long, the ETA, and the failed lungs with the step, the error and their log (main_prepare.py's progress files
 <lungs>/_prepare/<dataset>/progress.{json,tsv}).
 
     python scripts/prepare_status.py /home/jovyan/Dataset_Lungs/GNN/lungs [--watch 30] [--all]
@@ -45,21 +45,25 @@ def report(root, show_all):
             state = "running"
         else:
             state = "stopped"                      # the process is gone without finishing (killed, crashed)
-        now = "-"
-        if p.get("current") and state == "running":
-            since = time.mktime(time.strptime(p["current_since"], "%Y-%m-%d %H:%M:%S"))
-            now = "%s (%s)" % (p["current"], hms(time.time() - since))
+        running = (p.get("running") or []) if state == "running" else []
+        since = lambda r: hms(time.time() - time.mktime(time.strptime(r["since"], "%Y-%m-%d %H:%M:%S")))
+        now = ["%s (%s)" % (r["lung_id"], since(r)) for r in running] or ["-"]
         print("%-12s %-9s %4d/%-4d %5d %7d  %-9s %-9s  %s" % (
             p["dataset"], state, p["done"], p["total"], p["ok"], p["failed"], hms(p["elapsed_s"]),
-            hms(p["eta_s"]) if state == "running" else "-", now))
+            hms(p["eta_s"]) if state == "running" else "-", now[0]))
+        for x in now[1:]:
+            print("%78s%s" % ("", x))
         with open(f.parent / "progress.tsv") as t:
             rows = list(csv.DictReader(t, delimiter="\t"))
-        failed += [r for r in rows if r["status"] == "failed" or show_all]
+        failed += [dict(r, log=f.parent / "logs" / "lungs" / ("%s.log" % r["lung_id"]))
+                   for r in rows if r["status"] == "failed" or show_all]
     if failed:
         print("\n%s:" % ("lungs" if show_all else "failed lungs"))
         for r in failed:
             print("  %-42s %-7s %-10s %s" % (r["lung_id"], r["status"], r["step"] or "-", r["error"][:110]))
-    print("\ndetails: %s/_prepare/<dataset>/logs/prepare.log" % root)
+            if r["status"] == "failed" and r["log"].is_file():
+                print("  %42s log: %s" % ("", r["log"]))
+    print("\ndetails: %s/_prepare/<dataset>/logs/ (prepare.log, lungs/<lung_id>.log)" % root)
 
 
 def main():

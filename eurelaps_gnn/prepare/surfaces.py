@@ -124,49 +124,43 @@ def merged_lung(lobes, lung, merge_file, s):
     return rep
 
 
-def run(ds, only, prepare_lung, run_dir=None):
-    """Every lung of a kind-"surfaces" dataset (only: lung or patient ids); run_dir: the progress files."""
+def surface_lung(ds, lung_id, patient, side, pdir):
+    """One lung of a kind-"surfaces" dataset (a run_lungs task): merge, eurelaps config, prepare_lung."""
     from eurelaps_lung.config import load_config
 
-    from . import Progress, lung_paths
+    from . import lung_paths, prepare_lung
     s = ds.surfaces
     out, setups = ds.path(ds.output_dir), ds.path(s.setups_dir)
+    setup = setups / lung_id
+    lung = setup / "inputs" / ("lung_%s.vtk" % side)
+    merge_file = setup / "inputs" / "merge.json"
+    ct = ds.path(s.ct.replace("{patient}", patient)) if s.ct else None
+    if ct is not None and not ct.is_file():
+        raise FileNotFoundError("CT missing: %s" % ct)
+    for k, f in s.structures.items():
+        if not (pdir / f).is_file():
+            raise FileNotFoundError("%s missing: %s" % (k, pdir / f))
+    setup.mkdir(parents=True, exist_ok=True)
+    cfg_file = setup / "eurelaps_config.json"
+    raw = lung_config(ds.path(s.template), pdir, setup, lung, s.structures, ct, "%s_%s" % (patient, side))
+    cfg_file.write_text(json.dumps(raw, indent=2))
+    ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
+    cfg = load_config(cfg_file, ov)
+    if merge_file.is_file() and not merge_is_current(merge_file, lung, s):
+        log.info("%s: merged with other settings (%s): merge, eurelaps_lung steps and the prepared lung redone",
+                 lung_id, merge_file)
+        for f in [cfg.setup_dir / "problem.npz"] + list(lung_paths(out / lung_id).values()):
+            f.unlink(missing_ok=True)
+    merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s)
+    meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None, side=side)
+    return prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,
+                        extra=dict(merge=merge, patient_dir=str(pdir)))
+
+
+def run(ds, only, run_dir=None, workers=1):
+    """Every lung of a kind-"surfaces" dataset (only: lung or patient ids); run_dir: the progress files and the
+    logs; workers: lungs at a time."""
+    from . import run_lungs
     items = [x for x in lungs_of(ds) if not only or x[0] in only or x[1] in only]
-    progress = Progress(ds.name, len(items), run_dir)
-    done, failed = [], []
-    for lung_id, patient, side, pdir in items:
-        progress.begin(lung_id)
-        try:
-            setup = setups / lung_id
-            lung = setup / "inputs" / ("lung_%s.vtk" % side)
-            merge_file = setup / "inputs" / "merge.json"
-            ct = ds.path(s.ct.replace("{patient}", patient)) if s.ct else None
-            if ct is not None and not ct.is_file():
-                raise FileNotFoundError("CT missing: %s" % ct)
-            for k, f in s.structures.items():
-                if not (pdir / f).is_file():
-                    raise FileNotFoundError("%s missing: %s" % (k, pdir / f))
-            setup.mkdir(parents=True, exist_ok=True)
-            cfg_file = setup / "eurelaps_config.json"
-            raw = lung_config(ds.path(s.template), pdir, setup, lung, s.structures, ct, "%s_%s" % (patient, side))
-            cfg_file.write_text(json.dumps(raw, indent=2))
-            ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
-            cfg = load_config(cfg_file, ov)
-            if merge_file.is_file() and not merge_is_current(merge_file, lung, s):
-                log.info("%s: merged with other settings (%s): merge, eurelaps_lung steps and the prepared lung "
-                            "redone", lung_id, merge_file)
-                stale = [cfg.setup_dir / "problem.npz"] + list(lung_paths(out / lung_id).values())
-                for f in stale:
-                    f.unlink(missing_ok=True)
-            merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s)
-            meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None,
-                        side=side)
-            done.append(prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,
-                                     extra=dict(merge=merge, patient_dir=str(pdir))))
-            progress.end(lung_id, done[-1])
-        except Exception as e:                                    # one bad lung does not stop the dataset
-            log.exception("%s failed", lung_id)
-            failed.append(dict(lung_id=lung_id, step=getattr(e, "step", "prepare"), error=str(e)))
-            progress.end(lung_id, error=e)
-    progress.finish()
-    return done, failed
+    tasks = [(lung_id, surface_lung, (ds, lung_id, patient, side, pdir)) for lung_id, patient, side, pdir in items]
+    return run_lungs(ds.name, tasks, run_dir, workers)

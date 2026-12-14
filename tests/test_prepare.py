@@ -99,6 +99,8 @@ def test_other_merge_settings_redone():
     """A setup merged with other settings than the dataset's (merge.json): merged again, its problem.npz and the
     prepared lung removed, so the eurelaps_lung steps and prepare_lung redo it; with the same settings it is reused."""
     need_inputs()
+    from unittest import mock
+    from eurelaps_gnn import prepare
     from eurelaps_gnn.prepare import surfaces
     test_surfaces_dataset()                            # P001 prepared (reused when it is there)
     ds = dataset()
@@ -112,16 +114,52 @@ def test_other_merge_settings_redone():
         seen.append((problem.is_file(), (out / "static.npz").is_file(), extra["merge"]["closing_mm"]))
         return dict(lung_id=meta["lung_id"])
     try:
-        surfaces.run(ds, None, fake)                   # same settings: reused
-        m = json.loads(merge_file.read_text())
-        merge_file.write_text(json.dumps(dict(m, closing_mm=3.0)))
-        surfaces.run(ds, None, fake)                   # other settings: redone
+        with mock.patch.object(prepare, "prepare_lung", fake):
+            surfaces.run(ds, None)                     # same settings: reused
+            m = json.loads(merge_file.read_text())
+            merge_file.write_text(json.dumps(dict(m, closing_mm=3.0)))
+            surfaces.run(ds, None)                     # other settings: redone
     finally:
         for f, b in saved.items():
             f.write_bytes(b)
     assert seen == [(True, True, 5.0), (False, False, 5.0)], seen
     assert json.loads(merge_file.read_text())["closing_mm"] == 5.0
     return "closing 3 mm in merge.json -> merged again at 5 mm, setup and prepared lung redone"
+
+
+def _toy_lung(n, fail):
+    """A run_lungs task for test_parallel_lungs (module level: the workers unpickle it)."""
+    import logging
+    import os
+    import time
+    logging.getLogger("eurelaps_gnn.toy").info("lung %d in process %d", n, os.getpid())
+    time.sleep(0.5)
+    if fail:
+        from eurelaps_gnn.prepare import StepFailed
+        raise StepFailed("geometry", "RuntimeError: not watertight")
+    return dict(nodes=100 + n, ct_density=200.0, phi=0.2, pid=os.getpid())
+
+
+def test_parallel_lungs():
+    """--workers 2: two lungs at a time in processes of their own; results, failures, progress files and the
+    lungs' own logs as with one."""
+    import os
+    import time
+    from eurelaps_gnn.prepare import run_lungs
+    run_dir = TMP / "parallel" / "_prepare" / "toy"
+    shutil.rmtree(run_dir.parent.parent, ignore_errors=True)
+    tasks = [("toy_%d" % n, _toy_lung, (n, n == 2)) for n in range(4)]
+    t0 = time.time()
+    done, failed = run_lungs("toy", tasks, run_dir, workers=2)
+    dt = time.time() - t0
+    assert sorted(d["nodes"] for d in done) == [100, 101, 103], done
+    assert failed == [dict(lung_id="toy_2", step="geometry", error="geometry: RuntimeError: not watertight")], failed
+    assert len({d["pid"] for d in done}) >= 2 and os.getpid() not in {d["pid"] for d in done}, done
+    p = json.loads((run_dir / "progress.json").read_text())
+    assert (p["done"], p["ok"], p["failed"], p["running"], p["workers"]) == (4, 3, 1, [], 2), p
+    assert "lung 3 in process" in (run_dir / "logs" / "lungs" / "toy_3.log").read_text()
+    assert "StepFailed" in (run_dir / "logs" / "lungs" / "toy_2.log").read_text()
+    return "4 lungs, 2 workers, %.1f s (process start included)" % dt
 
 
 def test_accurate_model_refused():
