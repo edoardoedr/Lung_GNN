@@ -6,8 +6,10 @@ Per patient and side:
     <setups_dir>/<lung_id>/inputs/merge.json        volumes of the lobes and of the union, the smoothing used
     <setups_dir>/<lung_id>/eurelaps_config.json     the template with this lung's paths (inflated lung only)
     <setups_dir>/<lung_id>/...                      the eurelaps_lung output_dir: ct, geometry, hilum, fem/setup
-then prepare_lung (lungs/<lung_id>/). A lung already merged / set up with the same merge settings is reused; with
-other settings (merge.json) the merge, the eurelaps_lung steps and lungs/<lung_id>/ are redone.
+then prepare_lung (lungs/<lung_id>/). The union is closed at merge_closing_mm; when the geometry step refuses it,
+at each merge_closing_retry_mm in turn (merge.json: the closing used, the rejected ones). A lung already merged /
+set up with the same merge settings is reused; with other settings the merge, the eurelaps_lung steps and
+lungs/<lung_id>/ are redone.
 """
 
 import glob
@@ -97,29 +99,42 @@ def lungs_of(ds):
     return [("%s_%s_%s" % (ds.name, d.name, side), d.name, side, d) for d in dirs for side in s.sides]
 
 
-def merge_settings(s):
-    return dict(spacing_mm=s.merge_spacing_mm, closing_mm=s.merge_closing_mm, sigma_vox=s.merge_sigma_vox)
+def closings(s):
+    """The closing radii tried in turn: merge_closing_mm, then merge_closing_retry_mm when the geometry step fails."""
+    return [s.merge_closing_mm] + list(s.merge_closing_retry_mm)
 
 
 def merge_is_current(merge_file, lung, s):
-    """merge.json and the surface are there and were made with the dataset's merge settings."""
+    """merge.json and the surface are there and were made with the dataset's merge settings: its spacing and sigma,
+    a closing of closings(s) with the ones before it rejected by the geometry step."""
     if not (merge_file.is_file() and lung.is_file()):
         return False
     old = json.loads(merge_file.read_text())
-    return all(old.get(k) == v for k, v in merge_settings(s).items())
+    tries = closings(s)
+    if old.get("spacing_mm") != s.merge_spacing_mm or old.get("sigma_vox") != s.merge_sigma_vox:
+        return False
+    if old.get("closing_mm") not in tries:
+        return False
+    k = tries.index(old["closing_mm"])
+    return [r.get("closing_mm") for r in old.get("rejected", [])] == tries[:k]
 
 
-def merged_lung(lobes, lung, merge_file, s):
-    """The lung surface: the union of the lobes (merge_lobes), reused when merge.json says it was made with the
-    same settings. Returns the merge report. A surface ACVD leaves non-manifold at some cluster counts is
-    eurelaps_lung's geometry step's business (its remesh retries, 2026-12-14: spie_aapm BE002 left); a narrow
-    gap between the lobes that ACVD and Netgen cannot mesh is closed by merge_closing_mm (5 mm since 2026-12-14)."""
-    if merge_is_current(merge_file, lung, s):
-        return json.loads(merge_file.read_text())
+def merged_lung(lobes, lung, merge_file, s, closing_mm, rejected):
+    """The lung surface: the union of the lobes (merge_lobes) closed at closing_mm, reused when merge.json says it
+    was made so. rejected: the closings the geometry step refused before ({closing_mm, error}), kept in
+    merge.json. Returns the merge report."""
+    if merge_file.is_file() and lung.is_file():
+        old = json.loads(merge_file.read_text())
+        if (old.get("spacing_mm"), old.get("closing_mm"), old.get("sigma_vox")) == (
+                s.merge_spacing_mm, closing_mm, s.merge_sigma_vox):
+            old["rejected"] = rejected
+            merge_file.write_text(json.dumps(old, indent=2))
+            return old
     missing = [str(p) for p in lobes if not p.is_file()]
     if missing:
         raise FileNotFoundError("lobes missing: %s" % ", ".join(missing))
-    rep = merge_lobes(lobes, lung, **merge_settings(s))
+    rep = merge_lobes(lobes, lung, s.merge_spacing_mm, closing_mm, s.merge_sigma_vox)
+    rep["rejected"] = rejected
     merge_file.write_text(json.dumps(rep, indent=2))
     return rep
 
@@ -128,7 +143,7 @@ def surface_lung(ds, lung_id, patient, side, pdir):
     """One lung of a kind-"surfaces" dataset (a run_lungs task): merge, eurelaps config, prepare_lung."""
     from eurelaps_lung.config import load_config
 
-    from . import lung_paths, prepare_lung
+    from . import StepFailed, lung_paths, prepare_lung
     s = ds.surfaces
     out, setups = ds.path(ds.output_dir), ds.path(s.setups_dir)
     setup = setups / lung_id
@@ -146,15 +161,29 @@ def surface_lung(ds, lung_id, patient, side, pdir):
     cfg_file.write_text(json.dumps(raw, indent=2))
     ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
     cfg = load_config(cfg_file, ov)
+    tries, rejected = closings(s), []
     if merge_file.is_file() and not merge_is_current(merge_file, lung, s):
         log.info("%s: merged with other settings (%s): merge, eurelaps_lung steps and the prepared lung redone",
                  lung_id, merge_file)
         for f in [cfg.setup_dir / "problem.npz"] + list(lung_paths(out / lung_id).values()):
             f.unlink(missing_ok=True)
-    merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s)
+    elif merge_file.is_file():                        # current: go on from the closing it was made with
+        old = json.loads(merge_file.read_text())
+        rejected = old.get("rejected", [])
+        tries = tries[tries.index(old["closing_mm"]):]
     meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None, side=side)
-    return prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,
-                        extra=dict(merge=merge, patient_dir=str(pdir)))
+    for k, closing in enumerate(tries):
+        merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s, closing, rejected)
+        try:
+            return prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,
+                                extra=dict(merge=merge, patient_dir=str(pdir)))
+        except StepFailed as e:
+            if e.step != "geometry" or k == len(tries) - 1:
+                raise
+            log.warning("%s: the geometry step refused the lobe union closed at %g mm (%s): closed at %g mm",
+                        lung_id, closing, e, tries[k + 1])
+            rejected = rejected + [dict(closing_mm=closing, error=str(e))]
+            merge_file.unlink()                         # its surface is redone
 
 
 def run(ds, only, run_dir=None, workers=1):

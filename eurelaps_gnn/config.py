@@ -381,8 +381,10 @@ class SurfacesConfig:
     setups_dir: str = ""                           # <setups_dir>/<lung_id>/: merged surface, config, FEM setup
     steps: list = field(default_factory=lambda: ["ct", "geometry", "hilum", "fem_setup"])  # if problem.npz is missing
     merge_spacing_mm: float = 1.0                  # grid of the lobe union
-    merge_closing_mm: float = 5.0                  # closing radius: the gaps along the fissures (3 mm left a gap
-                                                   # ACVD / Netgen cannot mesh on 10 of 136 public lungs, 2026-12-14)
+    merge_closing_mm: float = 5.0                  # closing radius: the gaps along the fissures
+    merge_closing_retry_mm: list = field(default_factory=lambda: [3.0])  # tried in turn when the geometry step
+                                                   # refuses the union (ACVD / Netgen, 2026-12-14: neither 3 nor 5 mm
+                                                   # meshes every public lung)
     merge_sigma_vox: float = 1.0                   # Gaussian smoothing of the union before the isosurface [voxels]
 
     def __post_init__(self):
@@ -391,6 +393,9 @@ class SurfacesConfig:
         for side in self.sides:
             if side not in ("left", "right") or not self.lobes.get(side):
                 raise ValueError("surfaces.sides: left | right, each with its lobes")
+        tries = [self.merge_closing_mm] + list(self.merge_closing_retry_mm)
+        if any(not isinstance(c, (int, float)) or c <= 0 for c in tries) or len(set(tries)) < len(tries):
+            raise ValueError("surfaces.merge_closing_mm / merge_closing_retry_mm: distinct radii > 0 [mm]")
 
 
 @dataclass

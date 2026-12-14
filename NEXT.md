@@ -62,10 +62,11 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 
 - [ ] eurelaps_lung's remesh retries + Netgen crash check (2026-12-14, in lung_collapse, not released): tag it
       (0.6.3?), move the pin in `pyproject.toml`, `git pull` the server's lung_collapse and Lung_GNN clones.
-- [ ] Server: the IDC datasets again with `merge_closing_mm` 5 mm (decided 2026-12-14; every lung is redone, its
-      merge.json says 3 mm). First prepare (closing 3 mm, old remesh): 114 / 136 lungs, 22 failed (21 geometry, 1
-      fem_setup). Locally with the fixes: 12 pass with closing 3 mm, 9 more with 5 mm; LUNGx-CT031 left passes only
-      with sigma 2 as well: left out (decided 2026-12-14), expected 135 / 136.
+- [ ] Server: the IDC datasets with `merge_closing_mm` 5 mm, fallback 3 mm (decided 2026-12-14). First prepare
+      (closing 3 mm, old remesh): 114 / 136, 22 failed. Closing 5 mm, new remesh: spie_aapm 95 / 102, 7 failed in
+      geometry (BE006 right, CT002 left, CT014 right, CT053 left passed at 3 mm; CT028 left, CT039 right pass at
+      3 mm with the new remesh; CT031 left fails at both: left out, decided 2026-12-14). With the fallback: rerun
+      (only the failed lungs are redone), expected 101 / 102 on spie_aapm.
 - [ ] After it: `scripts/qc_lungs.py`, the exclusions (the expiration-like lungs: rho > 300, < 1500 mL), the failed
       lungs' errors in the logs.
 

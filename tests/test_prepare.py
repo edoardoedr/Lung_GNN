@@ -127,6 +127,54 @@ def test_other_merge_settings_redone():
     return "closing 3 mm in merge.json -> merged again at 5 mm, setup and prepared lung redone"
 
 
+def test_closing_fallback():
+    """The geometry step refuses the union closed at 5 mm: closed at 3 mm (merge_closing_retry_mm), the steps run
+    again; merge.json says 3 mm with 5 mm rejected; the next prepare reuses it (3 mm only). Another step failing:
+    no fallback."""
+    need_inputs()
+    from unittest import mock
+    from eurelaps_gnn import prepare
+    from eurelaps_gnn.prepare import StepFailed, surfaces
+    test_surfaces_dataset()                            # P001 prepared (reused when it is there)
+    ds = dataset()
+    setup = PUBLIC / "setups" / "pub_P001_left"
+    merge_file = setup / "inputs" / "merge.json"
+    keep = [merge_file, setup / "inputs" / "lung_left.vtk"]
+    saved = {f: f.read_bytes() for f in keep}
+    calls = []
+
+    def fake(cfg_file, ov, out, meta, steps, sign_check, extra):
+        calls.append(extra["merge"]["closing_mm"])
+        if extra["merge"]["closing_mm"] == 5.0:
+            raise StepFailed("geometry", "RuntimeError: remeshed surface is not watertight")
+        return dict(lung_id=meta["lung_id"])
+
+    def fake_ct(cfg_file, ov, out, meta, steps, sign_check, extra):
+        calls.append(("ct", extra["merge"]["closing_mm"]))
+        raise StepFailed("ct", "ValueError: no CT")
+    try:
+        with mock.patch.object(prepare, "prepare_lung", fake):
+            done, failed = surfaces.run(ds, None)
+            assert not failed and calls == [5.0, 3.0], (calls, failed)
+            m = json.loads(merge_file.read_text())
+            assert m["closing_mm"] == 3.0 and [r["closing_mm"] for r in m["rejected"]] == [5.0], m
+            assert "not watertight" in m["rejected"][0]["error"]
+            assert surfaces.merge_is_current(merge_file, setup / "inputs" / "lung_left.vtk", ds.surfaces)
+            calls.clear()
+            surfaces.run(ds, None)                     # reused: straight to 3 mm
+            assert calls == [3.0], calls
+        merge_file.write_bytes(saved[merge_file])
+        (setup / "inputs" / "lung_left.vtk").write_bytes(saved[keep[1]])
+        calls.clear()
+        with mock.patch.object(prepare, "prepare_lung", fake_ct):
+            done, failed = surfaces.run(ds, None)
+        assert calls == [("ct", 5.0)] and failed[0]["step"] == "ct", (calls, failed)
+    finally:
+        for f, b in saved.items():
+            f.write_bytes(b)
+    return "5 mm refused by geometry -> 3 mm; reused at 3 mm; a ct failure: no fallback"
+
+
 def _toy_lung(n, fail):
     """A run_lungs task for test_parallel_lungs (module level: the workers unpickle it)."""
     import logging

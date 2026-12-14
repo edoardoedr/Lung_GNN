@@ -84,9 +84,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   (`surfaces.surface_lung`, `config_lung`: module-level, pickled) in the main process or, `--workers N`, in a
   spawned process pool (CUDA per process for the sign check; BLAS / ITK / torch threads = cores / N); each lung logs
   to `logs/lungs/<lung_id>.log`; results come back as tuples (no exception crosses a process). The lobe union (`merge.json`) is closed at
-  `merge_closing_mm` 5 mm (2026-12-14: at 3 mm 10 of 136 IDC lungs kept a narrow gap between the lobes that ACVD
-  and Netgen cannot mesh at any cluster count; 5 mm moves < 1 % of the surface, volume +0.1-0.3 %); a setup merged
-  with other settings is merged, set up and prepared again (its `problem.npz` and `lungs/<id>/` removed first).
+  `merge_closing_mm` 5 mm, and at `merge_closing_retry_mm` 3 mm when the geometry step refuses it (2026-12-14, IDC:
+  at 3 mm 10 of 136 lungs kept a narrow gap ACVD / Netgen cannot mesh at any cluster count, at 5 mm 6 others
+  failed; the two differ on < 1 % of the surface, volume +0.1-0.3 %; `surfaces.surface_lung` catches the
+  geometry step's `StepFailed` only); a setup merged with other settings is merged, set up and prepared again (its
+  `problem.npz` and `lungs/<id>/` removed first).
   A surface ACVD leaves non-manifold only at some cluster counts (spie_aapm BE002 left) and a trial Netgen that
   crashes (LUNGx-CT028 left) are eurelaps_lung's business (its remesh retries, after 0.6.2), not this package's.
 
