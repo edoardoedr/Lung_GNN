@@ -1,0 +1,7 @@
+# Queue A (scripts/run_queue.py): experiment 1 and its learning curve on the patients (GNN_PLAN.md 7.1, 12.3).
+# One main_train.py command line per line, in order; lines can be added while it runs; a line already run
+# (night_a.txt.done) is skipped.
+--config configs/train/exp1_data.json --set run_name=exp1_v1
+--config configs/train/exp1_data.json --set data.split.train_patients=10 run_name=exp1_lc10
+--config configs/train/exp1_data.json --set data.split.train_patients=20 run_name=exp1_lc20
+--config configs/train/exp1_data.json --set data.split.train_patients=40 run_name=exp1_lc40

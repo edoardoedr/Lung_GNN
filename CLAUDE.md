@@ -49,6 +49,8 @@ python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python scripts/cache_status.py CACHE/GENERATION [--watch S]                   # a generation's runs, throughput, failures
 python scripts/rebase_generation.py CACHE/GENERATION --config configs/generate.json [--apply]   # new sampling: keep the runs drawn identically
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
+python scripts/run_queue.py QUEUE_FILE                                      # trainings in sequence (configs/queues/*.txt; outcomes in QUEUE.done)
+python scripts/train_status.py RUNS_DIR [--watch S]                          # every training: state, epochs, ETA, val errors
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 ```
 

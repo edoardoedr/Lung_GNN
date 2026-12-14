@@ -63,6 +63,8 @@ python scripts/rebase_generation.py /home/jovyan/Dataset_Lungs/GNN/cache/gen_v1 
 python main_train.py --config configs/train/exp1_data.json
 python main_train.py --config configs/train/exp2_data_phys.json --set loss.terms.1.weight=0.3 run_name=exp2_w03
 python main_train.py --config configs/train/exp1_data.json --resume
+python scripts/run_queue.py configs/queues/night_a.txt      # trainings one after the other (a line each; editable while it runs)
+python scripts/train_status.py /home/jovyan/Dataset_Lungs/GNN/runs [--watch 300]   # state, epochs, ETA, val errors of every run
 python scripts/eval_frames.py /home/jovyan/Dataset_Lungs/GNN/runs/<run_name> [--checkpoint best|last] [--split val|train]
                                     # a row per frame (eval/frames_<split>_<checkpoint>.csv), worst frames, by position / q0 / lung
 ```

@@ -1,0 +1,4 @@
+# Queue B (scripts/run_queue.py), beside queue A on the same GPU: data + physics, then the mirror ablation
+# (GNN_PLAN.md 7.2, 12.3).
+--config configs/train/exp2_data_phys.json --set run_name=exp2_v1
+--config configs/train/exp_mirror.json --set run_name=exp1_mirror_v1

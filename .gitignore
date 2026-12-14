@@ -11,3 +11,5 @@ Datasets/*
 .DS_Store
 env/setup_*.log
 tests/.tmp_*/
+configs/queues/*.done
+configs/queues/*.logs/
