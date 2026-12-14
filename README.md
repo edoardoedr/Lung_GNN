@@ -55,6 +55,7 @@ python scripts/qc_lungs.py --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs/*' --se
 python main_generate.py --config configs/generate.json --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs/*' \
     --cache /home/jovyan/Dataset_Lungs/GNN/cache --generation gen_v1 --workers 4 --device cuda
 python main_generate.py --config configs/generate.json --show <lung folder> 12     # a run's config + FEM command
+python scripts/cache_status.py /home/jovyan/Dataset_Lungs/GNN/cache/gen_v1 [--watch 60]   # runs, runs/h, failures by q0
 
 # 3. train: one experiment = one config
 python main_train.py --config configs/train/exp1_data.json

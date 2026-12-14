@@ -46,6 +46,7 @@ python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all]                # 
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
+python scripts/cache_status.py CACHE/GENERATION [--watch S]                   # a generation's runs, throughput, failures
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
 ```
 
