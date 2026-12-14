@@ -383,8 +383,6 @@ class SurfacesConfig:
     merge_spacing_mm: float = 1.0                  # grid of the lobe union
     merge_closing_mm: float = 3.0                  # closing radius: the gaps along the fissures
     merge_sigma_vox: float = 1.0                   # Gaussian smoothing of the union before the isosurface [voxels]
-    merge_sigma_retry: list = field(default_factory=lambda: [1.5, 2.0, 2.5, 3.0])  # tried in turn when the
-                                                   # geometry step would reject the surface (ACVD non-manifold edge)
 
     def __post_init__(self):
         if not self.root or not self.template or not self.setups_dir:

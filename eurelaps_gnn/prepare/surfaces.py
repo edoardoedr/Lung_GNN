@@ -3,8 +3,7 @@ CT beside), two lungs per patient (GNN_PLAN.md 3.1).
 
 Per patient and side:
     <setups_dir>/<lung_id>/inputs/lung_<side>.vtk   the lung surface: union of its lobes (merge_lobes)
-    <setups_dir>/<lung_id>/inputs/merge.json        volumes of the lobes and of the union, the smoothing used and
-                                                    the rejected ones (geometry_problem, merged_lung)
+    <setups_dir>/<lung_id>/inputs/merge.json        volumes of the lobes and of the union, the smoothing used
     <setups_dir>/<lung_id>/eurelaps_config.json     the template with this lung's paths (inflated lung only)
     <setups_dir>/<lung_id>/...                      the eurelaps_lung output_dir: ct, geometry, hilum, fem/setup
 then prepare_lung (lungs/<lung_id>/). A lung already merged / set up is reused.
@@ -97,45 +96,20 @@ def lungs_of(ds):
     return [("%s_%s_%s" % (ds.name, d.name, side), d.name, side, d) for d in dirs for side in s.sides]
 
 
-def geometry_problem(cfg, surface):
-    """Why eurelaps_lung's geometry step would reject this lung surface (its remesh with the config's geometry
-    settings: watertight after ACVD, fillable by Netgen), None if it accepts it. Deterministic: the step itself
-    then gives the same mesh."""
-    from eurelaps_lung.data_io import read_surface
-    from eurelaps_lung.surface_mesh import remesh
-    try:
-        remesh(read_surface(surface, space="LPS", input_space=cfg.geometry.input_space), cfg.geometry,
-               check_volume_mesh=True)
-    except RuntimeError as e:
-        return str(e)
-    return None
-
-
-def merged_lung(lobes, lung, merge_file, s, cfg):
-    """The lung surface the geometry step accepts: the union of the lobes with merge_sigma_vox, else with the
-    next merge_sigma_retry (more smoothing: ACVD can leave a non-manifold edge on some surfaces, 2026-12-14
-    spie_aapm BE002 left). A merge already on disk is reused when it is accepted. Returns the merge report,
-    with the rejected attempts."""
-    rejected = []
-    for sigma in [s.merge_sigma_vox] + list(s.merge_sigma_retry):
-        old = json.loads(merge_file.read_text()) if merge_file.is_file() and lung.is_file() else None
-        if old is not None and old.get("sigma_vox") == sigma:
-            rep = old
-        else:
-            missing = [str(p) for p in lobes if not p.is_file()]
-            if missing:
-                raise FileNotFoundError("lobes missing: %s" % ", ".join(missing))
-            rep = merge_lobes(lobes, lung, s.merge_spacing_mm, s.merge_closing_mm, sigma)
-        why = geometry_problem(cfg, lung)
-        if why is None:
-            rep["rejected"] = rejected
-            merge_file.write_text(json.dumps(rep, indent=2))
-            return rep
-        log.warning("%s with sigma %.1f voxels: %s", lung.parent.parent.name, sigma, why)
-        rejected.append(dict(sigma_vox=sigma, error=why))
-        merge_file.write_text(json.dumps(dict(rep, rejected=rejected), indent=2))
-    raise RuntimeError("no merge of the lobes accepted by the geometry step (sigma %s): %s"
-                       % ([r["sigma_vox"] for r in rejected], rejected[-1]["error"]))
+def merged_lung(lobes, lung, merge_file, s):
+    """The lung surface: the union of the lobes (merge_lobes), reused when merge.json says it was made with the
+    same settings. Returns the merge report. A surface ACVD leaves non-manifold at some cluster counts is
+    eurelaps_lung's geometry step's business (its remesh retries, 2026-12-14: spie_aapm BE002 left)."""
+    old = json.loads(merge_file.read_text()) if merge_file.is_file() and lung.is_file() else None
+    same = (s.merge_spacing_mm, s.merge_closing_mm, s.merge_sigma_vox)
+    if old is not None and (old.get("spacing_mm"), old.get("closing_mm"), old.get("sigma_vox")) == same:
+        return old
+    missing = [str(p) for p in lobes if not p.is_file()]
+    if missing:
+        raise FileNotFoundError("lobes missing: %s" % ", ".join(missing))
+    rep = merge_lobes(lobes, lung, *same)
+    merge_file.write_text(json.dumps(rep, indent=2))
+    return rep
 
 
 def run(ds, only, prepare_lung):
@@ -166,7 +140,7 @@ def run(ds, only, prepare_lung):
             if (cfg.setup_dir / "problem.npz").is_file() and merge_file.is_file():
                 merge = json.loads(merge_file.read_text())            # set up already: its surface stays
             else:
-                merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s, cfg)
+                merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s)
             meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None,
                         side=side)
             done.append(prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,

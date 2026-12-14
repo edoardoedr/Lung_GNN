@@ -27,8 +27,8 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 
 - [x] Prepare M1 on the server (2026-12-13/14): spie_aapm BE001, BE002, BE006, BE007, BE010 = 10 lungs. 9 at once
       (550-1140 nodes, rho 145-235 kg/m3, phi 0.14-0.22, lobe union x1.000-1.001, sign +1, sign check ~1.5 s on
-      the GPU); BE002 left rejected by the geometry step (ACVD non-manifold edge) -> smoothing fallback
-      (`merge_sigma_retry`, tested locally on that lung: sigma 1.5). `run_steps`' sys.exit no longer stops a
+      the GPU); BE002 left rejected by the geometry step (ACVD non-manifold edge at 480 ... 434 clusters) -> fixed
+      in eurelaps_lung's remesh retries (after 0.6.2: more clusters, then fewer; BE002 left passes at 458). `run_steps`' sys.exit no longer stops a
       dataset. `scripts/qc_lungs.py` flags lungs to look at.
 
 ## Decided (2026-12-12)
@@ -60,6 +60,8 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       (or consolidation): look at it in Slicer; exclude the patient (data.exclude) unless the CT is a normal
       inspiration. The user decides the QC thresholds after `scripts/qc_lungs.py` on all 136 lungs.
 
+- [ ] eurelaps_lung's remesh retries (2026-12-14, in lung_collapse, not released): tag it (0.6.3?), move the pin in
+      `pyproject.toml`, `git pull` the server's lung_collapse clone (editable in `lunggnn`), then BE002 left again.
 - [ ] Server: the three IDC datasets (`idc_*.json`), then `scripts/qc_lungs.py`; the failed lungs' errors in the logs.
 
 - [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the

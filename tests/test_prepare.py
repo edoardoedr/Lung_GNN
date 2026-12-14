@@ -137,35 +137,5 @@ def test_failed_step_does_not_stop_the_dataset():
     shutil.rmtree(PUBLIC / "setups" / "pub_P000_left", ignore_errors=True)
 
 
-def test_merge_fallback_to_more_smoothing():
-    """A merged surface the geometry step would reject is merged again with more smoothing (merge_sigma_retry);
-    the sigma used and the rejected ones are in merge.json (the real case: spie_aapm BE002 left, sigma 1.5)."""
-    need_inputs()
-    from unittest import mock
-    from eurelaps_lung.config import load_config
-    from eurelaps_gnn.prepare import surfaces
-    ds = dataset()
-    s = ds.surfaces
-    s.merge_sigma_retry = [1.5, 2.0]
-    work = TMP / "fallback"
-    lung, merge_file = work / "lung_left.vtk", work / "merge.json"
-    shutil.rmtree(work, ignore_errors=True)
-    cfg = load_config(LC / "configs/templates/new_patient.json",
-                      ["data_dir=%s" % SRC, "output_dir=%s" % work, "inputs.inflated=%s" % lung] + s.overrides)
-    answers = iter(["not watertight (3 bad edges)", None])
-    with mock.patch.object(surfaces, "geometry_problem", lambda cfg, surface: next(answers)):
-        rep = surfaces.merged_lung([SRC / f for f in LEFT], lung, merge_file, s, cfg)
-    assert rep["sigma_vox"] == 1.5 and [r["sigma_vox"] for r in rep["rejected"]] == [1.0], rep
-    assert json.loads(merge_file.read_text())["sigma_vox"] == 1.5
-    with mock.patch.object(surfaces, "geometry_problem", lambda cfg, surface: "still bad"):
-        try:
-            surfaces.merged_lung([SRC / f for f in LEFT], lung, merge_file, s, cfg)
-            raise AssertionError("no accepted merge, no error")
-        except RuntimeError as e:
-            assert "sigma [1.0, 1.5, 2.0]" in str(e), e
-    assert surfaces.geometry_problem(cfg, lung) is None           # the real check on a good surface
-    return "sigma 1.0 rejected -> 1.5 used"
-
-
 if __name__ == "__main__":
     helpers.run(globals())

@@ -15,7 +15,6 @@ expiration-like CT: 0.9-1.0 L, rho 400-450, LAA950 0 %):
     merge     lobe-union volume / lobes outside [0.98, 1.05] (a gap or an overlap of the lobes)
     coarse    fewer than --min-nodes nodes
     sign      sign check != +1
-Notes (not flags): smoothed = the lobe union needed more smoothing (merge.json rejected).
 """
 
 import argparse
@@ -36,7 +35,7 @@ def row(folder):
     return dict(lung_id=r["lung_id"], dataset=r.get("dataset"), patient_id=r.get("patient_id"), side=r.get("side"),
                 nodes=r["nodes"], tets=r["tets"], volume_mL=round(volume, 1),
                 merge_ratio=m.get("volume_ratio"), merge_sigma=m.get("sigma_vox"),
-                rejected=len(m.get("rejected") or []), components=m.get("components_before"),
+                components=m.get("components_before"),
                 rho=r.get("ct_density"), laa950=r.get("ct_emphysema"), phi=r.get("phi"), sign=r.get("sign"),
                 sign_check_s=r.get("sign_check_s"))
 
@@ -78,7 +77,6 @@ def main(argv=None):
             print("UNREADABLE %s: %s" % (f, e))
             continue
         x["flags"] = flags(x, a)
-        x["notes"] = ["smoothed"] if x["rejected"] else []
         rows.append(x)
     if not rows:
         print("no prepared lung in %s" % a.lungs)
@@ -91,7 +89,7 @@ def main(argv=None):
         print("%-40s %-5s %5d %7.0f %6s %6s %5s %6s  %s" % (
             x["lung_id"], x["side"], x["nodes"], x["volume_mL"], num(x["rho"], "%.1f"), num(x["laa950"], "%.1f"),
             num(x["phi"], "%.3f"), num(x["merge_ratio"], "%.3f"),
-            " ".join(x["flags"] + ["(%s)" % n for n in x["notes"]])))
+            " ".join(x["flags"])))
 
     print()
     for ds in sorted({x["dataset"] for x in rows}):
@@ -119,7 +117,7 @@ def main(argv=None):
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))
             w.writeheader()
             for x in rows:
-                w.writerow(dict(x, flags=" ".join(x["flags"]), notes=" ".join(x["notes"])))
+                w.writerow(dict(x, flags=" ".join(x["flags"])))
         print("table: %s" % a.csv)
     return 0
 

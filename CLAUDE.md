@@ -76,10 +76,10 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 ## Implementation notes
 
 - **Prepare, kind surfaces**: eurelaps_lung's `run_steps` calls `sys.exit(1)` on a failed step (its CLI); `prepare_lung`
-  turns that `SystemExit` into one lung's error, so a dataset goes on. The lobe union is checked against the geometry
-  step's own remesh first (`surfaces.geometry_problem`, deterministic): ACVD can leave a non-manifold edge on some
-  surfaces whatever the cluster count (spie_aapm BE002 left), then the union is redone with more smoothing
-  (`merge_sigma_retry`); the sigma used is in `merge.json`.
+  turns that `SystemExit` into one lung's error, so a dataset goes on. The lobe union (`merge.json`: its settings,
+  reused when they are the same) goes to the geometry step as it is: a surface ACVD leaves non-manifold at some
+  cluster counts (spie_aapm BE002 left) is handled by eurelaps_lung's remesh retries (more clusters, then fewer,
+  2026-12-14, after 0.6.2), not by smoothing the union here.
 
 - **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
   line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created

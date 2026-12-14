@@ -121,6 +121,5 @@ to the number of active terms, are logged as `train/lambda/<term>`, and are save
 | `surfaces.merge_spacing_mm` | 1.0 | grid of the lobe union (masks → closing → largest component → isosurface) |
 | `surfaces.merge_closing_mm` | 3.0 | closing radius: fills the gaps along the fissures |
 | `surfaces.merge_sigma_vox` | 1.0 | Gaussian smoothing of the union before the isosurface [voxels] |
-| `surfaces.merge_sigma_retry` | [1.5, 2.0, 2.5, 3.0] | more smoothing, tried in turn when eurelaps_lung's geometry step would reject the surface (its remesh run first; ACVD can leave a non-manifold edge); the one used and the rejected ones in `merge.json` |
 | `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
 | `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |
