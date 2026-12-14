@@ -407,14 +407,25 @@ class DatasetConfig:
     surfaces: SurfacesConfig | None = None         # kind surfaces
     output_dir: str = "lungs"           # lungs/<lung_id>/
     sign_check: bool = True             # one solve per lung (the sign and "a solve converges")
+    tags: dict = field(default_factory=dict)       # tag -> lung or patient ids: written in prepare_report.json
     base_dir: Path = field(default=None, init=False, compare=False)
 
     def path(self, p):
         return resolve(self.base_dir, p)
 
+    def tags_of(self, lung_id, patient):
+        """The tags of a lung (its id or its patient's in the tag's list), sorted."""
+        return sorted(t for t, ids in self.tags.items() if lung_id in ids or patient in ids)
+
     def __post_init__(self):
         if self.kind not in ("eurelaps_configs", "surfaces"):
             raise ValueError("kind: eurelaps_configs | surfaces")
+        if isinstance(self.tags, dict):                # "_" keys are comments, as everywhere
+            self.tags = {t: ids for t, ids in self.tags.items() if not t.startswith("_")}
+        if not isinstance(self.tags, dict) or not all(
+                isinstance(t, str) and isinstance(ids, list) and all(isinstance(i, str) for i in ids)
+                for t, ids in self.tags.items()):
+            raise ValueError("tags: {tag: [lung or patient ids]}")
         if isinstance(self.surfaces, dict):
             self.surfaces = build(SurfacesConfig, self.surfaces, "surfaces")
         if (self.kind == "surfaces") != (self.surfaces is not None):

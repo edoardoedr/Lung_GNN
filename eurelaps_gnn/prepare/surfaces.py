@@ -171,7 +171,8 @@ def surface_lung(ds, lung_id, patient, side, pdir):
         old = json.loads(merge_file.read_text())
         rejected = old.get("rejected", [])
         tries = tries[tries.index(old["closing_mm"]):]
-    meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None, side=side)
+    meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None, side=side,
+                tags=ds.tags_of(lung_id, patient))
     for k, closing in enumerate(tries):
         merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s, closing, rejected)
         try:

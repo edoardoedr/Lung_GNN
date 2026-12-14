@@ -53,6 +53,7 @@ def dataset():
     (PUBLIC / "surfaces" / "not_a_patient.txt").write_text("")
     return build(DatasetConfig, dict(
         name="pub", kind="surfaces", output_dir=str(PUBLIC / "lungs"), sign_check=True,
+        tags={"_comment": "a comment", "emphysema": ["P001"], "other": ["pub_P009_left"]},
         surfaces=dict(root=str(PUBLIC / "surfaces"), ct=str(CT), sides=["left"],
                       template=str(LC / "configs/templates/new_patient.json"),
                       overrides=["physics.emphysema=false", "fem_setup.mesh_size_mm=10.0", "solver.device=cpu"],
@@ -63,7 +64,9 @@ def test_config_checks():
     from eurelaps_gnn.config import DatasetConfig, build
     for bad in (dict(kind="surfaces"), dict(kind="eurelaps_configs", surfaces=dict(root="r", template="t", setups_dir="s")),
                 dict(kind="surfaces", surfaces=dict(root="r", template="t", setups_dir="s", sides=["up"])),
-                dict(kind="surfaces", surfaces=dict(root="r", template="t", setups_dir="s", spacing=1))):
+                dict(kind="surfaces", surfaces=dict(root="r", template="t", setups_dir="s", spacing=1)),
+                dict(kind="eurelaps_configs", tags={"emphysema": "P001"}),
+                dict(kind="surfaces", surfaces=dict(root="r", template="t", setups_dir="s", merge_closing_retry_mm=[5.0]))):
         try:
             build(DatasetConfig, bad, "ds")
             raise AssertionError("accepted: %s" % bad)
@@ -89,6 +92,7 @@ def test_surfaces_dataset():
     assert rep["emphysema"] is False and 0.0 < rep["phi"] < 0.5, rep
     assert 50 < rep["ct_density"] < 500, rep["ct_density"]
     assert rep["merge"]["volume_ratio"] > 0.98 and rep["sign"] in (-1.0, 1.0)
+    assert rep["tags"] == ["emphysema"], rep["tags"]                 # tagged by its patient id
     lung = json.loads((folder / "lung.json").read_text())
     assert lung["inputs"]["collapsed"] is None and lung["fem_setup"]["mesh_size_mm"] == 10.0
     return "%d nodes, %d tets, rho %.0f kg/m3, LAA950 %.1f %%, phi %.3f, sign check %s s" % (

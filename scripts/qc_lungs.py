@@ -15,7 +15,8 @@ expiration-like CT: 0.9-1.0 L, rho 400-450, LAA950 0 %):
     merge     lobe-union volume / lobes outside [0.98, 1.05] (a gap or an overlap of the lobes)
     coarse    fewer than --min-nodes nodes
     sign      sign check != +1
-Note (not a flag): "(closed at 3 mm)" = the lobe union at the fallback closing (merge.json rejected).
+Notes (not flags): "(closed at 3 mm)" = the lobe union at the fallback closing (merge.json rejected);
+"[tag]" = the dataset config's tags of the lung (prepare_report.json tags, e.g. [emphysema]).
 """
 
 import argparse
@@ -37,6 +38,7 @@ def row(folder):
                 nodes=r["nodes"], tets=r["tets"], volume_mL=round(volume, 1),
                 merge_ratio=m.get("volume_ratio"), merge_sigma=m.get("sigma_vox"), merge_closing=m.get("closing_mm"),
                 closing_rejected=" ".join("%g" % r["closing_mm"] for r in m.get("rejected") or []),
+                tags=" ".join(r.get("tags") or []),
                 components=m.get("components_before"),
                 rho=r.get("ct_density"), laa950=r.get("ct_emphysema"), phi=r.get("phi"), sign=r.get("sign"),
                 sign_check_s=r.get("sign_check_s"))
@@ -91,7 +93,8 @@ def main(argv=None):
         print("%-40s %-5s %5d %7.0f %6s %6s %5s %6s  %s" % (
             x["lung_id"], x["side"], x["nodes"], x["volume_mL"], num(x["rho"], "%.1f"), num(x["laa950"], "%.1f"),
             num(x["phi"], "%.3f"), num(x["merge_ratio"], "%.3f"),
-            " ".join(x["flags"] + (["(closed at %g mm)" % x["merge_closing"]] if x["closing_rejected"] else []))))
+            " ".join(x["flags"] + (["(closed at %g mm)" % x["merge_closing"]] if x["closing_rejected"] else [])
+                     + ["[%s]" % t for t in x["tags"].split()])))
 
     print()
     for ds in sorted({x["dataset"] for x in rows}):

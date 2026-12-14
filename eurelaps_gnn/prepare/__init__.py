@@ -233,7 +233,8 @@ def hms(s):
 
 def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_check=True, extra=None):
     """One lung: run the missing eurelaps_lung steps, write lung.json, static.npz, prepare_report.json.
-    meta: lung_id, patient_id, dataset, scanner, side (None: from the geometry); extra: more report items."""
+    meta: lung_id, patient_id, dataset, scanner, side (None: from the geometry), tags (the dataset's tags of this
+    lung, DatasetConfig.tags); extra: more report items."""
     from eurelaps_lung.config import load_config
     from eurelaps_lung.fem.problem import CollapseProblem
 
@@ -266,6 +267,7 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
                   ct_density=cfg.physics.ct_density, emphysema=cfg.physics.emphysema,
                   ct_emphysema=cfg.physics.ct_emphysema, setup_dir=str(cfg.setup_dir),
                   hashes=dict(lung_json=file_hash(paths["config"]), problem=file_hash(cfg.setup_dir / "problem.npz")),
+                  tags=list(meta.get("tags") or []),
                   versions=fem_versions(), source_config=str(eurelaps_config), overrides=list(overrides),
                   prepared=time.strftime("%Y-%m-%d %H:%M:%S"), **(extra or {}))
     paths["report"].write_text(json.dumps(report, indent=2))
@@ -277,7 +279,7 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
 def config_lung(ds, src, f, patient, lung_id):
     """One lung of a kind-"eurelaps_configs" dataset (a run_lungs task)."""
     meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None,
-                side=src.side)
+                side=src.side, tags=ds.tags_of(lung_id, patient))
     ov = [o.replace("{patient}", patient) for o in src.overrides]
     return prepare_lung(f, ov, ds.path(ds.output_dir) / lung_id, meta, src.steps, ds.sign_check)
 

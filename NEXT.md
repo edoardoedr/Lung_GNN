@@ -56,19 +56,18 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 
 ## To do
 
-- [ ] spie_aapm BE002: both lungs ~0.9-1.0 L, rho 400-450 kg/m3, LAA950 0 %, phi 0.38-0.43: an expiration-like CT
-      (or consolidation): look at it in Slicer; exclude the patient (data.exclude) unless the CT is a normal
-      inspiration. The user decides the QC thresholds after `scripts/qc_lungs.py` on all 136 lungs.
-
-- [ ] eurelaps_lung's remesh retries + Netgen crash check (2026-12-14, in lung_collapse, not released): tag it
-      (0.6.3?), move the pin in `pyproject.toml`, `git pull` the server's lung_collapse and Lung_GNN clones.
-- [ ] Server: the IDC datasets with `merge_closing_mm` 5 mm, fallback 3 mm (decided 2026-12-14). First prepare
-      (closing 3 mm, old remesh): 114 / 136, 22 failed. Closing 5 mm, new remesh: spie_aapm 95 / 102, 7 failed in
-      geometry (BE006 right, CT002 left, CT014 right, CT053 left passed at 3 mm; CT028 left, CT039 right pass at
-      3 mm with the new remesh; CT031 left fails at both: left out, decided 2026-12-14). With the fallback: rerun
-      (only the failed lungs are redone), expected 101 / 102 on spie_aapm.
-- [ ] After it: `scripts/qc_lungs.py`, the exclusions (the expiration-like lungs: rho > 300, < 1500 mL), the failed
-      lungs' errors in the logs.
+- [x] IDC prepare (2026-12-14): 135 / 136 lungs (68 patients) with the lobe union closed at 5 mm, 3 mm when the
+      geometry step refuses it (7 lungs; first prepare at 3 mm and the old remesh: 114 / 136). LUNGx-CT031 left
+      fails at both: left out. QC (`scripts/qc_lungs.py`), decided by the user: the expiration-like CTs (rho > 300
+      kg/m3 and < 1500 mL: BE002, CT021, CT023, CT027, CT029, CT042, CT046, CT050) excluded as whole patients in
+      `configs/train/base.json` (16 lungs: 119 left, 60 patients); the emphysematous lungs (R01-015, R01-018, CT025
+      right: LAA950 47-75 %) kept, tagged `emphysema` in the dataset configs (`tags` -> prepare_report.json); the
+      small lungs of normal density kept.
+- [ ] Server: write the tags into the reports (`main_prepare.py --config configs/datasets/idc_{nsclc_rg,spie_aapm}.json
+      --lungs R01-015 R01-018 LUNGx-CT025`: reused lungs, ~1 min); R01-023, R01-146, CT004 (rho 270-298) to look at
+      in Slicer (expiration-like below the 300 threshold?).
+- [ ] eurelaps_lung's remesh retries + Netgen crash check (2026-12-14, in lung_collapse main, not released): tag it
+      (0.6.3?) and move the pin in `pyproject.toml`.
 
 - [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the
       reports (side, phi, sign check time).

@@ -8,7 +8,16 @@
   "data": {
     "source": "online",
     "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/*"],
-    "exclude": [],
+    "exclude": [
+      "spie_aapm_CT-Training-BE002_left", "spie_aapm_CT-Training-BE002_right",
+      "spie_aapm_LUNGx-CT021_left", "spie_aapm_LUNGx-CT021_right",
+      "spie_aapm_LUNGx-CT023_left", "spie_aapm_LUNGx-CT023_right",
+      "spie_aapm_LUNGx-CT027_left", "spie_aapm_LUNGx-CT027_right",
+      "spie_aapm_LUNGx-CT029_left", "spie_aapm_LUNGx-CT029_right",
+      "spie_aapm_LUNGx-CT042_left", "spie_aapm_LUNGx-CT042_right",
+      "spie_aapm_LUNGx-CT046_left", "spie_aapm_LUNGx-CT046_right",
+      "spie_aapm_LUNGx-CT050_left", "spie_aapm_LUNGx-CT050_right"],
+    "_exclude": "QC 2026-12-14: expiration-like CTs (rho > 300 kg/m3 and < 1500 mL), whole patients",
     "split": {"by": "patient", "val_fraction": 0.15, "stratify": ["dataset", "side"], "hold_out_dataset": null, "seed": 0},
     "cache": {"dir": "/home/jovyan/Dataset_Lungs/GNN/cache", "generation": "gen_v1", "until": null, "max_runs_per_lung": null},
     "generate": {"config": "../generate.json", "workers": 4, "device": "cuda", "python": null, "solver_cache": 4,

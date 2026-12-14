@@ -8,12 +8,12 @@ import numpy as np
 
 
 def lung_meta(folders):
-    """{lung_id: {patient_id, dataset, side}}."""
+    """{lung_id: {patient_id, dataset, side, scanner, tags}}."""
     out = {}
     for lung_id, f in folders.items():
         r = json.loads((Path(f) / "prepare_report.json").read_text())
         out[lung_id] = dict(patient_id=r["patient_id"], dataset=r["dataset"], side=r["side"],
-                            scanner=r.get("scanner"))
+                            scanner=r.get("scanner"), tags=r.get("tags", []))
     return out
 
 

@@ -34,7 +34,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `seed` | 0 | |
 | `data.source` | online | `online` (starts the generator workers, reads the cache), `cache` (read only), `loads` (physics only: loads drawn on the fly, no FEM; validation from the cache) |
 | `data.lungs` | [] | globs of prepared lung folders (with static.npz) |
-| `data.exclude` | [] | lung ids |
+| `data.exclude` | [] | lung ids (base.json: the expiration-like CTs of the IDC QC, 2026-12-14) |
 | `data.split.by` | patient | the two lungs of a CT on the same side (only value) |
 | `data.split.val_fraction` | 0.15 | fraction of the patients in validation |
 | `data.split.stratify` | [dataset, side] | strata of the patient draw |
@@ -124,3 +124,4 @@ to the number of active terms, are logged as `train/lambda/<term>`, and are save
 | `surfaces.merge_sigma_vox` | 1.0 | Gaussian smoothing of the union before the isosurface [voxels] |
 | `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
 | `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |
+| `tags` | {} | `{tag: [lung or patient ids]}`: written in each lung's `prepare_report.json` (`tags`), read by the splits' meta and `qc_lungs.py` (e.g. `emphysema`); `_` keys are comments |
