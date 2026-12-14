@@ -381,7 +381,8 @@ class SurfacesConfig:
     setups_dir: str = ""                           # <setups_dir>/<lung_id>/: merged surface, config, FEM setup
     steps: list = field(default_factory=lambda: ["ct", "geometry", "hilum", "fem_setup"])  # if problem.npz is missing
     merge_spacing_mm: float = 1.0                  # grid of the lobe union
-    merge_closing_mm: float = 3.0                  # closing radius: the gaps along the fissures
+    merge_closing_mm: float = 5.0                  # closing radius: the gaps along the fissures (3 mm left a gap
+                                                   # ACVD / Netgen cannot mesh on 10 of 136 public lungs, 2026-12-14)
     merge_sigma_vox: float = 1.0                   # Gaussian smoothing of the union before the isosurface [voxels]
 
     def __post_init__(self):

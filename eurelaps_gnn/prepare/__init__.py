@@ -10,6 +10,7 @@ eurelaps_lung config per lung: the cohort), surfaces (lobe and tree surfaces + C
 import glob
 import json
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -39,12 +40,117 @@ def sign_and_check(cfg, problem):
     return sign, dict(sign_check_s=round(time.time() - t0, 2), sign_check_q=cfg.fit.sign_check_q)
 
 
+class StepFailed(RuntimeError):
+    """An eurelaps_lung step failed: which one, and its error in one line."""
+
+    def __init__(self, step, message):
+        super().__init__("%s: %s" % (step, message))
+        self.step = step
+
+
+def run_steps_one_by_one(cfg, steps):
+    """eurelaps_lung's run_steps one step at a time, in its order: a failed step raises StepFailed (run_steps,
+    its CLI, logs the traceback and calls sys.exit(1): here one lung fails, not the dataset)."""
+    from eurelaps_lung.runner import STEPS, run_steps
+    unknown = sorted(set(steps) - set(STEPS))
+    if unknown:
+        raise ValueError("unknown eurelaps_lung step(s): %s (available: %s)" % (", ".join(unknown), ", ".join(STEPS)))
+    for step in [s for s in STEPS if s in steps]:
+        try:
+            run_steps(cfg, [step])
+        except SystemExit as e:
+            cause = e.__context__                   # the step's exception (sys.exit is called in its except)
+            if cause is None:
+                raise StepFailed(step, "exit %s" % e.code) from None
+            text = str(cause).strip()
+            raise StepFailed(step, "%s: %s" % (type(cause).__name__, text.splitlines()[0] if text else "")) from None
+
+
+class Progress:
+    """The progress of a prepare: one line per lung on the console (logger eurelaps_gnn.progress, what a brief
+    console shows) and in <run_dir>/progress.tsv; the totals, the lung being prepared and the ETA in
+    <run_dir>/progress.json (scripts/prepare_status.py reads them from another terminal)."""
+    COLUMNS = ("time", "lung_id", "status", "step", "seconds", "nodes", "rho", "phi", "error")
+
+    def __init__(self, name, n_lungs, run_dir=None):
+        self.log = logging.getLogger("eurelaps_gnn.progress")
+        self.name, self.total, self.dir = name, n_lungs, None if run_dir is None else Path(run_dir)
+        self.t0, self.t_lung, self.current = time.time(), None, None
+        self.done = self.ok = self.failed = 0
+        if self.dir is not None:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            (self.dir / "progress.tsv").write_text("\t".join(self.COLUMNS) + "\n")
+        self._json()
+        self.log.info("%s: %d lungs to prepare", name, n_lungs)
+
+    def eta_s(self):
+        return None if not self.done else (time.time() - self.t0) / self.done * (self.total - self.done)
+
+    def _json(self, finished=False):
+        if self.dir is None:
+            return
+        now = time.time()
+        state = dict(dataset=self.name, total=self.total, done=self.done, ok=self.ok, failed=self.failed,
+                     current=self.current, current_since=None if self.current is None else time.strftime(
+                         "%Y-%m-%d %H:%M:%S", time.localtime(self.t_lung)),
+                     started=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.t0)),
+                     updated=time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), updated_unix=now,
+                     elapsed_s=round(now - self.t0), eta_s=None if self.eta_s() is None else round(self.eta_s()),
+                     finished=finished, pid=os.getpid())
+        tmp = self.dir / "progress.json.tmp"
+        tmp.write_text(json.dumps(state, indent=2))
+        tmp.replace(self.dir / "progress.json")
+
+    def begin(self, lung_id):
+        self.current, self.t_lung = lung_id, time.time()
+        self._json()
+
+    def end(self, lung_id, report=None, error=None):
+        dt = time.time() - (self.t_lung or time.time())
+        self.done += 1
+        if error is None:
+            self.ok += 1
+            r = report or {}
+            row = dict(status="ok", step="", nodes=r.get("nodes"), rho=r.get("ct_density"), phi=r.get("phi"), error="")
+            what = "ok      %4s nodes  rho %3s  phi %5s" % (
+                r.get("nodes", "-"), "-" if r.get("ct_density") is None else "%.0f" % r["ct_density"],
+                "-" if r.get("phi") is None else "%.3f" % r["phi"])
+        else:
+            self.failed += 1
+            step = getattr(error, "step", "prepare")
+            msg = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+            row = dict(status="failed", step=step, nodes=None, rho=None, phi=None, error=msg)
+            what = "FAILED  %s" % msg[:150]
+        eta = self.eta_s()
+        line = "[%*d/%d] %-42s %s  (%.0f s)  | ok %d, failed %d, ETA %s" % (
+            len(str(self.total)), self.done, self.total, lung_id, what, dt, self.ok, self.failed, hms(eta))
+        (self.log.info if error is None else self.log.warning)(line)
+        if self.dir is not None:
+            row.update(time=time.strftime("%Y-%m-%d %H:%M:%S"), lung_id=lung_id, seconds="%.0f" % dt)
+            with open(self.dir / "progress.tsv", "a") as f:
+                f.write("\t".join("" if row[c] is None else str(row[c]).replace("\t", " ") for c in self.COLUMNS)
+                        + "\n")
+        self.current = None
+        self._json()
+
+    def finish(self):
+        self._json(finished=True)
+        self.log.info("%s: done in %s: %d prepared, %d failed%s", self.name, hms(time.time() - self.t0), self.ok,
+                      self.failed, "" if self.dir is None else " (%s)" % (self.dir / "progress.tsv"))
+
+
+def hms(s):
+    if s is None:
+        return "-"
+    s = int(round(s))
+    return "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60)
+
+
 def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_check=True, extra=None):
     """One lung: run the missing eurelaps_lung steps, write lung.json, static.npz, prepare_report.json.
     meta: lung_id, patient_id, dataset, scanner, side (None: from the geometry); extra: more report items."""
     from eurelaps_lung.config import load_config
     from eurelaps_lung.fem.problem import CollapseProblem
-    from eurelaps_lung.runner import run_steps
 
     from ..data.static import require_fast
     cfg = require_fast(load_config(eurelaps_config, overrides), meta["lung_id"])
@@ -52,11 +158,7 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
         if not steps:
             raise FileNotFoundError("%s: no problem.npz and no steps to build it" % cfg.setup_dir)
         log.info("%s: running eurelaps_lung steps %s", meta["lung_id"], list(steps))
-        try:
-            run_steps(cfg, list(steps))
-        except SystemExit as e:          # run_steps exits on a failed step (its CLI): here one lung fails, not the dataset
-            raise RuntimeError("eurelaps_lung steps %s failed (exit %s; the step's error is logged above)"
-                               % (list(steps), e.code)) from None
+        run_steps_one_by_one(cfg, list(steps))
         cfg = load_config(eurelaps_config, overrides)             # the ct values, now measured
     problem = CollapseProblem.load(cfg.setup_dir / "problem.npz")
     if not problem.has_wall_field:
@@ -87,22 +189,23 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
     return report
 
 
-def run(ds, only=None):
-    """main_prepare.py: every lung of a DatasetConfig (only: lung or patient ids)."""
+def run(ds, only=None, run_dir=None):
+    """main_prepare.py: every lung of a DatasetConfig (only: lung or patient ids); run_dir: where the progress
+    files go (Progress)."""
     if ds.kind == "surfaces":
         from .surfaces import run as run_surfaces
-        done, failed = run_surfaces(ds, only, prepare_lung)
+        done, failed = run_surfaces(ds, only, prepare_lung, run_dir)
     else:
-        done, failed = run_configs(ds, only)
+        done, failed = run_configs(ds, only, run_dir)
     log.info("prepared %d lungs, %d failed%s", len(done), len(failed),
              "".join("\n  %s: %s" % (x["lung_id"], x["error"]) for x in failed))
     return done, failed
 
 
-def run_configs(ds, only):
+def run_configs(ds, only, run_dir=None):
     """kind "eurelaps_configs": one lung per eurelaps_lung config."""
     out = ds.path(ds.output_dir)
-    done, failed = [], []
+    items = []
     for src in ds.sources:
         files = sorted({f for pat in src.configs for f in glob.glob(str(ds.path(pat)))})
         if not files:
@@ -110,14 +213,21 @@ def run_configs(ds, only):
         for f in files:
             patient = json.loads(Path(f).read_text())["patient"]
             lung_id = "%s_%s" % (ds.name, patient)
-            if only and lung_id not in only and patient not in only:
-                continue
-            meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name,
-                        scanner=None, side=src.side)
-            ov = [o.replace("{patient}", patient) for o in src.overrides]
-            try:
-                done.append(prepare_lung(f, ov, out / lung_id, meta, src.steps, ds.sign_check))
-            except Exception as e:                                # one bad lung does not stop the dataset
-                log.exception("%s failed", lung_id)
-                failed.append(dict(lung_id=lung_id, error=str(e)))
+            if not only or lung_id in only or patient in only:
+                items.append((src, f, patient, lung_id))
+    progress = Progress(ds.name, len(items), run_dir)
+    done, failed = [], []
+    for src, f, patient, lung_id in items:
+        progress.begin(lung_id)
+        meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name,
+                    scanner=None, side=src.side)
+        ov = [o.replace("{patient}", patient) for o in src.overrides]
+        try:
+            done.append(prepare_lung(f, ov, out / lung_id, meta, src.steps, ds.sign_check))
+            progress.end(lung_id, done[-1])
+        except Exception as e:                                    # one bad lung does not stop the dataset
+            log.exception("%s failed", lung_id)
+            failed.append(dict(lung_id=lung_id, step=getattr(e, "step", "prepare"), error=str(e)))
+            progress.end(lung_id, error=e)
+    progress.finish()
     return done, failed

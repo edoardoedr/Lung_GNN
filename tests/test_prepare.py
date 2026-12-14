@@ -4,6 +4,8 @@ The full lung runs the eurelaps_lung steps ct, geometry, hilum, fem_setup (~1-3 
 
 import json
 import shutil
+import subprocess
+import sys
 
 import numpy as np
 
@@ -93,6 +95,35 @@ def test_surfaces_dataset():
         rep["nodes"], rep["tets"], rep["ct_density"], rep["ct_emphysema"] or 0, rep["phi"], rep.get("sign_check_s"))
 
 
+def test_other_merge_settings_redone():
+    """A setup merged with other settings than the dataset's (merge.json): merged again, its problem.npz and the
+    prepared lung removed, so the eurelaps_lung steps and prepare_lung redo it; with the same settings it is reused."""
+    need_inputs()
+    from eurelaps_gnn.prepare import surfaces
+    test_surfaces_dataset()                            # P001 prepared (reused when it is there)
+    ds = dataset()
+    setup, folder = PUBLIC / "setups" / "pub_P001_left", PUBLIC / "lungs" / "pub_P001_left"
+    merge_file, problem = setup / "inputs" / "merge.json", setup / "fem" / "setup" / "problem.npz"
+    keep = [problem] + [folder / f for f in ("lung.json", "static.npz", "prepare_report.json")]
+    saved = {f: f.read_bytes() for f in keep}
+    seen = []
+
+    def fake(cfg_file, ov, out, meta, steps, sign_check, extra):
+        seen.append((problem.is_file(), (out / "static.npz").is_file(), extra["merge"]["closing_mm"]))
+        return dict(lung_id=meta["lung_id"])
+    try:
+        surfaces.run(ds, None, fake)                   # same settings: reused
+        m = json.loads(merge_file.read_text())
+        merge_file.write_text(json.dumps(dict(m, closing_mm=3.0)))
+        surfaces.run(ds, None, fake)                   # other settings: redone
+    finally:
+        for f, b in saved.items():
+            f.write_bytes(b)
+    assert seen == [(True, True, 5.0), (False, False, 5.0)], seen
+    assert json.loads(merge_file.read_text())["closing_mm"] == 5.0
+    return "closing 3 mm in merge.json -> merged again at 5 mm, setup and prepared lung redone"
+
+
 def test_accurate_model_refused():
     """A lung with a structure of its own material (eurelaps_lung's accurate model) is refused: the GNN covers the
     fast model only (data/static.require_fast)."""
@@ -114,7 +145,8 @@ def test_accurate_model_refused():
 
 
 def test_failed_step_does_not_stop_the_dataset():
-    """eurelaps_lung's run_steps exits (sys.exit) on a failed step: that lung fails, the next ones are prepared."""
+    """eurelaps_lung's run_steps exits (sys.exit) on a failed step: that lung fails with the step and its error,
+    the next ones are prepared; the progress files (progress.json / .tsv) and scripts/prepare_status.py say so."""
     need_inputs()
     from unittest import mock
     from eurelaps_gnn import prepare
@@ -127,12 +159,27 @@ def test_failed_step_does_not_stop_the_dataset():
             shutil.copy(SRC / f, p2 / f)
     import eurelaps_lung.runner as runner
 
-    def failing(cfg, steps):
-        raise SystemExit(1)
+    def failing(cfg, steps):                           # as run_steps does it: sys.exit inside the except
+        try:
+            raise ValueError("remeshed surface is not watertight\nmore lines")
+        except ValueError:
+            sys.exit(1)
+    run_dir = TMP / "status" / "_prepare" / "pub"       # as main_prepare.py puts it: <output_dir>/_prepare/<dataset>
+    shutil.rmtree(run_dir, ignore_errors=True)
     with mock.patch.object(runner, "run_steps", failing):
-        done, failed = prepare.run(ds)
-    assert [f["lung_id"] for f in failed] == ["pub_P000_left"] and "steps" in failed[0]["error"], failed
+        done, failed = prepare.run(ds, None, run_dir)
+    assert [f["lung_id"] for f in failed] == ["pub_P000_left"], failed
+    assert failed[0]["step"] == "ct" and failed[0]["error"] == "ct: ValueError: remeshed surface is not watertight", failed
     assert [d["lung_id"] for d in done] == ["pub_P001_left"], done
+    p = json.loads((run_dir / "progress.json").read_text())
+    assert (p["total"], p["done"], p["ok"], p["failed"], p["finished"]) == (2, 2, 1, 1, True), p
+    rows = [r.split("\t") for r in (run_dir / "progress.tsv").read_text().splitlines()]
+    assert [r[1:4] for r in rows[1:]] == [["pub_P000_left", "failed", "ct"], ["pub_P001_left", "ok", ""]], rows
+    status = subprocess.run([sys.executable, str(helpers.ROOT / "scripts/prepare_status.py"), str(TMP / "status")],
+                            capture_output=True, text=True)
+    out = status.stdout
+    assert status.returncode == 0 and "finished" in out and "2/2" in out, out + status.stderr
+    assert "pub_P000_left" in out and "remeshed surface is not watertight" in out and "pub_P001_left" not in out, out
     shutil.rmtree(p2)
     shutil.rmtree(PUBLIC / "setups" / "pub_P000_left", ignore_errors=True)
 

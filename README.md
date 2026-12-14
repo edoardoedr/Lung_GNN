@@ -41,8 +41,12 @@ pip install -e ".[physicsnemo]"   # only where PhysicsNeMo 2.3.0 runs (torch >= 
 
 ```bash
 # 1. prepare lungs (once): eurelaps_lung config -> lungs/<lung_id>/{lung.json, static.npz, prepare_report.json}
-python main_prepare.py --config configs/datasets/idc_spie_aapm.json [--lungs CT-Training-BE001 ...]  # public CTs: training
+python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}.json  # public CTs: training
+python main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs CT-Training-BE001   # one patient
 python main_prepare.py --config configs/datasets/cohort_v3.json            # the 16 patients, as test lungs
+    # console: one line per lung ([k/N] lung ok / FAILED in <step>: <error>, ETA); the rest in
+    # <output_dir>/_prepare/<dataset>/logs/prepare.log (--verbose: on the console too)
+python scripts/prepare_status.py /home/jovyan/Dataset_Lungs/GNN/lungs [--watch 30] [--all]   # from another terminal
 python scripts/qc_lungs.py --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs/*' --setups /home/jovyan/Dataset_Lungs/GNN/fem_setups --csv qc.csv
                                     # flags (density, volume, LAA, merge, nodes, sign), failed lungs, patients to check
 
@@ -57,7 +61,10 @@ python main_train.py --config configs/train/exp2_data_phys.json --set loss.terms
 python main_train.py --config configs/train/exp1_data.json --resume
 ```
 
-Every stage writes its folder with `config_used_<stage>.json`, `versions.json` and `logs/`. A training run:
+Every stage writes its folder with `config_used_<stage>.json`, `versions.json` and `logs/`. A training run goes to
+`<output_dir>/<run_name>/` (both in the config; `--set run_name=...` for a variant), reading the FEM runs from
+`<data.cache.dir>/<data.cache.generation>/` (shared by every run of that generation) and the lungs of `data.lungs`;
+a `run_name` already used is refused unless `--resume`:
 
 ```
 runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv  data_seen.jsonl

@@ -21,7 +21,7 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 - [x] Two float32 bugs of `eurelaps_lung.fem.torch_physics` fixed in lung_collapse (wall field origin vs centred
       coordinates; stencil leaving the grid) with tests there (`test_float32`, `test_wall_field_out_of_grid`).
 - [x] Prepare kind `surfaces` (2026-12-12): public CTs as TotalSegmentator lobe / tree `.vtk` per patient; the lung
-      = union of its lobes (masks, closing 3 mm, largest component); a config per side from lung_collapse's
+      = union of its lobes (masks, closing 5 mm, largest component); a config per side from lung_collapse's
       `configs/templates/new_patient.json`; tested on karl04's left lobes + CT (`tests/test_prepare.py`). Replaces
       the planned kind `labelmaps` (GNN_PLAN.md 3.1 still names it).
 
@@ -60,9 +60,14 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       (or consolidation): look at it in Slicer; exclude the patient (data.exclude) unless the CT is a normal
       inspiration. The user decides the QC thresholds after `scripts/qc_lungs.py` on all 136 lungs.
 
-- [ ] eurelaps_lung's remesh retries (2026-12-14, in lung_collapse, not released): tag it (0.6.3?), move the pin in
-      `pyproject.toml`, `git pull` the server's lung_collapse clone (editable in `lunggnn`), then BE002 left again.
-- [ ] Server: the three IDC datasets (`idc_*.json`), then `scripts/qc_lungs.py`; the failed lungs' errors in the logs.
+- [ ] eurelaps_lung's remesh retries + Netgen crash check (2026-12-14, in lung_collapse, not released): tag it
+      (0.6.3?), move the pin in `pyproject.toml`, `git pull` the server's lung_collapse and Lung_GNN clones.
+- [ ] Server: the IDC datasets again with `merge_closing_mm` 5 mm (decided 2026-12-14; every lung is redone, its
+      merge.json says 3 mm). First prepare (closing 3 mm, old remesh): 114 / 136 lungs, 22 failed (21 geometry, 1
+      fem_setup). Locally with the fixes: 12 pass with closing 3 mm, 9 more with 5 mm; LUNGx-CT031 left passes only
+      with sigma 2 as well: left out (decided 2026-12-14), expected 135 / 136.
+- [ ] After it: `scripts/qc_lungs.py`, the exclusions (the expiration-like lungs: rho > 300, < 1500 mL), the failed
+      lungs' errors in the logs.
 
 - [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the
       reports (side, phi, sign check time).

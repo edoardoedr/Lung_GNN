@@ -44,6 +44,23 @@ def _rows(cfg):
         return list(csv.DictReader(f))
 
 
+def test_run_name_used_is_refused():
+    """main_train.py refuses a run folder that holds a run (checkpoints, metrics.csv) unless --resume."""
+    from eurelaps_gnn.runner import check_new_run
+    d = TMP / "used_run"
+    shutil.rmtree(d, ignore_errors=True)
+    check_new_run(d, False)                                     # new folder: fine
+    d.mkdir(parents=True)
+    (d / "metrics.csv").write_text("epoch\n")
+    try:
+        check_new_run(d, False)
+        raise AssertionError("a used run folder was accepted")
+    except SystemExit as e:
+        assert "--resume" in str(e) and "run_name" in str(e), e
+    check_new_run(d, True)                                      # --resume: fine
+    shutil.rmtree(d)
+
+
 def test_cache_source_and_resume():
     helpers.need_case()
     cfg = _cfg("smoke_cache", balance={"type": "relobralo"}, loader_workers=2)

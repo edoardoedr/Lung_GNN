@@ -28,7 +28,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 
 | Key | Default | Meaning |
 |---|---|---|
-| `output_dir`, `run_name` | runs, run | run folder `output_dir/run_name` |
+| `output_dir`, `run_name` | runs, run | run folder `output_dir/run_name` (logs, metrics, checkpoints); a folder that holds a run already is refused unless `--resume` |
 | `device` | null | null: cuda > mps > cpu |
 | `dtype` | float32 | float32 / float64 (not on mps) |
 | `seed` | 0 | |
@@ -119,7 +119,7 @@ to the number of active terms, are logged as `train/lambda/<term>`, and are save
 | `surfaces.setups_dir` | (required) | `<setups_dir>/<lung_id>/`: merged surface + `merge.json`, `eurelaps_config.json`, the eurelaps_lung output (ct, geometry, hilum, fem/setup); reused when present |
 | `surfaces.steps` | [ct, geometry, hilum, fem_setup] | eurelaps_lung steps run when problem.npz is missing |
 | `surfaces.merge_spacing_mm` | 1.0 | grid of the lobe union (masks → closing → largest component → isosurface) |
-| `surfaces.merge_closing_mm` | 3.0 | closing radius: fills the gaps along the fissures |
+| `surfaces.merge_closing_mm` | 5.0 | closing radius: fills the gaps along the fissures (3 mm left a narrow gap that ACVD and Netgen cannot mesh on 10 of 136 IDC lungs; 5 mm moves < 1 % of the surface, at most 3-5 mm, volume +0.1-0.3 %). Other merge settings than a setup's `merge.json`: that lung is merged, set up and prepared again |
 | `surfaces.merge_sigma_vox` | 1.0 | Gaussian smoothing of the union before the isosurface [voxels] |
 | `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
 | `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |

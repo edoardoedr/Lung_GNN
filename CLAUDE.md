@@ -41,7 +41,8 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 /opt/miniconda3/envs/lungfem/bin/python tests/test_losses.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_train.py      # the three data sources end to end
-python main_prepare.py --config configs/datasets/<d>.json [--lungs ID ...]
+python main_prepare.py --config configs/datasets/<d>.json [more] [--lungs ID ...] [--verbose]   # console: a line per lung
+python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all]                # a prepare's progress, from another terminal
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
@@ -76,10 +77,15 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 ## Implementation notes
 
 - **Prepare, kind surfaces**: eurelaps_lung's `run_steps` calls `sys.exit(1)` on a failed step (its CLI); `prepare_lung`
-  turns that `SystemExit` into one lung's error, so a dataset goes on. The lobe union (`merge.json`: its settings,
-  reused when they are the same) goes to the geometry step as it is: a surface ACVD leaves non-manifold at some
-  cluster counts (spie_aapm BE002 left) is handled by eurelaps_lung's remesh retries (more clusters, then fewer,
-  2026-12-14, after 0.6.2), not by smoothing the union here.
+  runs the steps one at a time (`run_steps_one_by_one`) and turns that `SystemExit` into `StepFailed` (the step,
+  and the step's exception from `SystemExit.__context__` in one line), so a dataset goes on. `Progress` writes a
+  line per lung to the logger `eurelaps_gnn.progress` (all a brief console shows: `runner.setup_logging(brief=True)`,
+  Python warnings to the log file) and `_prepare/<dataset>/progress.{json,tsv}` (`scripts/prepare_status.py`). The lobe union (`merge.json`) is closed at
+  `merge_closing_mm` 5 mm (2026-12-14: at 3 mm 10 of 136 IDC lungs kept a narrow gap between the lobes that ACVD
+  and Netgen cannot mesh at any cluster count; 5 mm moves < 1 % of the surface, volume +0.1-0.3 %); a setup merged
+  with other settings is merged, set up and prepared again (its `problem.npz` and `lungs/<id>/` removed first).
+  A surface ACVD leaves non-manifold only at some cluster counts (spie_aapm BE002 left) and a trial Netgen that
+  crashes (LUNGx-CT028 left) are eurelaps_lung's business (its remesh retries, after 0.6.2), not this package's.
 
 - **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
   line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created
