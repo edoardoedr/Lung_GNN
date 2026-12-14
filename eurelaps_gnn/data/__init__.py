@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 
 from torch.utils.data import DataLoader
@@ -134,5 +135,13 @@ def _normaliser_batches(ds, cache, train, d, seed, phi, gen, spec):
                                 d.cache.until, d.cache.max_runs_per_lung)
     items = list(s)
     coll = Collate(spec.id)
+    t0, last = time.time(), time.time()
+    log.info("normaliser: fitting on %d frames", len(items))
     for i in range(0, len(items), d.batch_graphs):
         yield coll([ds[it] for it in items[i:i + d.batch_graphs]])
+        done = min(i + d.batch_graphs, len(items))
+        if time.time() - last > 30 and done < len(items):
+            last = time.time()
+            rate = done / (last - t0)
+            log.info("normaliser: %d / %d frames (%.0f frames/s, %.0f s left)", done, len(items), rate,
+                     (len(items) - done) / rate)

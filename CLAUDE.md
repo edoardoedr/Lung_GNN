@@ -83,7 +83,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   line per lung to the logger `eurelaps_gnn.progress` (all a brief console shows: `runner.setup_logging(brief=True)`,
   Python warnings to the log file) and `_prepare/<dataset>/progress.{json,tsv}` (`scripts/prepare_status.py`). `run_lungs` runs the per-lung tasks
   (`surfaces.surface_lung`, `config_lung`: module-level, pickled) in the main process or, `--workers N`, in a
-  spawned process pool (CUDA per process for the sign check; BLAS / ITK / torch threads = cores / N); each lung logs
+  spawned process pool (CUDA per process for the sign check; BLAS / ITK / torch threads = available CPUs / N); each lung logs
   to `logs/lungs/<lung_id>.log`; results come back as tuples (no exception crosses a process). The lobe union (`merge.json`) is closed at
   `merge_closing_mm` 5 mm, and at `merge_closing_retry_mm` 3 mm when the geometry step refuses it (2026-12-14, IDC:
   at 3 mm 10 of 136 lungs kept a narrow gap ACVD / Netgen cannot mesh at any cluster count, at 5 mm 6 others
@@ -103,6 +103,10 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   settings or another FEM version raise `GenerationMismatch`; a lung whose `lung.json` / `problem.npz` hash changed
   too. `refresh()` reads only complete new lines. The index line carries per-frame `J_min`, volume ratio and wall
   penetration, so the sampler filters frames without opening files.
+- **CPU threads**: `runner.available_cpus()` = `os.cpu_count()` bounded by the affinity and the cgroup quota. The
+  server's container shows 128 cores and allows 16 (2026-12-14): threads sized on 128 (4 generator workers x 32,
+  a training at torch's default) stalled a training's normaliser fit at 1600 % CPU. Prepare workers, generator
+  workers (`threads`) and the training process (`threads`, null = CPUs / 4) are sized on it.
 - **Samplers yield descriptors** (`("run", path, frame, mirrored)` / `("load", lung, seed, lam, mirrored)`), so the
   DataLoader workers (persistent) never hold a stale list; each worker has its own `StaticStore` and an LRU of open
   runs. The mirror is decided in the sampler (deterministic per epoch).

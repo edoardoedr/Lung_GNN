@@ -11,6 +11,8 @@ import time
 import uuid
 from pathlib import Path
 
+from ..runner import available_cpus
+
 log = logging.getLogger(__name__)
 
 
@@ -34,7 +36,7 @@ class GeneratorPool:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         n = max(1, int(self.pool.workers))
-        threads = self.pool.threads or max(1, (os.cpu_count() or 2) // n)
+        threads = self.pool.threads or max(1, available_cpus() // n)
         python = self.pool.python or sys.executable
         for i in range(n):
             worker = "%s_%d" % (self.id, i)

@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 
+from ..runner import available_cpus
 from ..versions import fem_versions, file_hash
 from .static import build_static, write_static
 
@@ -202,7 +203,7 @@ def run_lungs(name, tasks, run_dir=None, workers=1):
     else:
         import multiprocessing as mp
         from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
-        threads = max(1, (os.cpu_count() or 1) // workers)
+        threads = max(1, available_cpus() // workers)
         todo, active = list(tasks), {}
         with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"), initializer=_worker_init,
                                  initargs=(threads,)) as pool:

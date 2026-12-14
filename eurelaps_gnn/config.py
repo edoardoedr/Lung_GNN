@@ -250,7 +250,7 @@ class PoolConfig:
     solver_cache: int = 4               # solvers kept per worker (one per lung)
     val_runs_per_lung: int = 10
     target_runs_per_lung: int | None = 200
-    threads: int | None = None          # torch threads per worker (null: cpu_count / workers)
+    threads: int | None = None          # torch threads per worker (null: available CPUs / workers)
 
 
 @dataclass
@@ -329,6 +329,7 @@ class TrainConfig:
     output_dir: str = "runs"
     run_name: str = "run"
     device: str | None = None           # null: cuda > mps > cpu
+    threads: int | None = None          # CPU threads of the training process (null: available CPUs / 4)
     dtype: str = "float32"
     seed: int = 0
     data: DataConfig = field(default_factory=DataConfig)
@@ -352,6 +353,8 @@ class TrainConfig:
             raise ValueError("run_name: a plain folder name")
         if self.dtype not in ("float32", "float64"):
             raise ValueError("dtype: float32 | float64")
+        if self.threads is not None and self.threads < 1:
+            raise ValueError("threads: >= 1 or null")
 
 
 @dataclass

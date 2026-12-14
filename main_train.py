@@ -9,11 +9,12 @@ A run_name already used is refused unless --resume.
 """
 
 import argparse
+import logging
 import sys
 
 from eurelaps_gnn import training
 from eurelaps_gnn.config import TrainConfig, load
-from eurelaps_gnn.runner import check_new_run, start
+from eurelaps_gnn.runner import available_cpus, check_new_run, set_threads, start
 
 
 def main(argv=None):
@@ -25,6 +26,9 @@ def main(argv=None):
     cfg, raw, _ = load(TrainConfig, a.config, a.set)
     check_new_run(cfg.run_dir, a.resume)
     start(cfg.run_dir, "train", raw)
+    cpus = available_cpus()
+    threads = set_threads(cfg.threads or max(1, cpus // 4))
+    logging.getLogger("eurelaps_gnn").info("CPU threads %d (%d CPUs available)", threads, cpus)
     training.run(cfg, cfg.run_dir, resume=a.resume)
     return 0
 

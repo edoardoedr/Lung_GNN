@@ -2,6 +2,8 @@
 
 import json
 import logging
+import math
+import os
 import sys
 import time
 
@@ -46,6 +48,44 @@ def setup_logging(log_file=None, level=logging.INFO, brief=False):
         h.setFormatter(fmt)
         h._eurelaps_file = True
         root.addHandler(h)
+
+
+def available_cpus():
+    """The CPUs this process may use: os.cpu_count() bounded by the affinity mask and the cgroup CPU quota (a
+    container: the server's JupyterHub shows 128 cores and allows 16, 2026-12-14; threads sized on 128
+    oversubscribed it twenty times and a training stood still in its normaliser fit)."""
+    n = os.cpu_count() or 1
+    if hasattr(os, "sched_getaffinity"):
+        n = min(n, len(os.sched_getaffinity(0)))
+    quota = None
+    try:                                                       # cgroup v2: "max 100000" or "1600000 100000"
+        q, p = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if q != "max":
+            quota = int(q) / int(p)
+    except (OSError, ValueError):
+        try:                                                   # cgroup v1
+            q = int(open("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read())
+            p = int(open("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read())
+            if q > 0 and p > 0:
+                quota = q / p
+        except (OSError, ValueError):
+            pass
+    if quota is not None:
+        n = min(n, max(1, math.ceil(quota)))
+    return max(1, n)
+
+
+def set_threads(n):
+    """CPU threads of this process: torch (if imported or importable) and the BLAS libraries started later."""
+    n = max(1, int(n))
+    for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(n)
+    try:
+        import torch
+        torch.set_num_threads(n)
+    except ImportError:
+        pass
+    return n
 
 
 def check_new_run(run_dir, resume):

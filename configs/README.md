@@ -30,6 +30,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 |---|---|---|
 | `output_dir`, `run_name` | runs, run | run folder `output_dir/run_name` (logs, metrics, checkpoints); a folder that holds a run already is refused unless `--resume` |
 | `device` | null | null: cuda > mps > cpu |
+| `threads` | null | CPU threads of the training process (null: available CPUs / 4; the DataLoader workers use 1 each). Available CPUs = the container's CPU quota, not `os.cpu_count()` |
 | `dtype` | float32 | float32 / float64 (not on mps) |
 | `seed` | 0 | |
 | `data.source` | online | `online` (starts the generator workers, reads the cache), `cache` (read only), `loads` (physics only: loads drawn on the fly, no FEM; validation from the cache) |
@@ -50,7 +51,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.generate.solver_cache` | 4 | lungs whose solver a worker keeps |
 | `data.generate.val_runs_per_lung` | 10 | runs (seeds 0..k-1) of each validation lung: the fixed validation set |
 | `data.generate.target_runs_per_lung` | 200 | the workers stop when every training lung has them (null: never) |
-| `data.generate.threads` | null | torch threads per worker (null: cpu_count / workers) |
+| `data.generate.threads` | null | torch threads per worker (null: available CPUs / workers) |
 | `data.warmup.runs_per_lung` | 5 | runs per training lung before the training starts |
 | `data.warmup.timeout_s` | null | |
 | `data.sampler.recent_fraction`, `recent_runs` | 0.7, 20 | share of the draws from the lung's last runs |
