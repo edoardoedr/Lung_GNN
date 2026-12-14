@@ -85,6 +85,7 @@ runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv
 |---|---|
 | `train/exp1_data.json` | data loss only (PhysicsNeMo MeshGraphNet) |
 | `train/exp1_data_torch.json` | the same with the plain torch MeshGraphNet |
+| `train/exp1_admissible.json` | data + admissibility (penalty on J < φ + margin: the inverted tets; weight ramped up) |
 | `train/exp2_data_phys.json` | data + physics residual (weight ramped up) |
 | `train/exp2_relobralo.json` | the same with adaptive balancing (ReLoBRaLo) on top of the weights |
 | `train/exp3_phys.json` | physics only: loads drawn on the fly, no FEM for training (`data.source: "loads"`) |

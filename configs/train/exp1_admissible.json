@@ -1,0 +1,10 @@
+{
+  "_comment": "Experiment 1 + the admissibility term (GNN_PLAN.md 7.3, 8): data loss as exp1, plus a penalty on the tets with J < phi + margin (det F only: finite for any field, cheap). The pilot (2026-12-14) predicted 8 inverted tets and 160 below phi per graph with the data loss alone. The weight ramps up over 20 epochs as the physics of exp2 (an untrained network inverts many tets). Against exp1: the effect of the admissibility term alone",
+  "extends": "base.json",
+  "run_name": "exp1_admissible",
+  "loss": {"terms": [
+    {"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}},
+    {"type": "admissibility", "weight": {"schedule": "linear", "from": 0.0, "to": 0.1, "epochs": [0, 20]},
+     "params": {"margin": 0.01}}
+  ]}
+}
