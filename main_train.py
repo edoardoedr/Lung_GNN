@@ -25,7 +25,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     cfg, raw, _ = load(TrainConfig, a.config, a.set)
     check_new_run(cfg.run_dir, a.resume)
-    start(cfg.run_dir, "train", raw)
+    start(cfg.run_dir, "train", dict(raw, _base_dir=str(cfg.base_dir)))   # _base_dir: scripts/eval_frames.py
     cpus = available_cpus()
     threads = set_threads(cfg.threads or max(1, cpus // 4))
     logging.getLogger("eurelaps_gnn").info("CPU threads %d (%d CPUs available)", threads, cpus)

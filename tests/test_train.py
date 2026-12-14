@@ -36,6 +36,7 @@ def _cfg(name, balance=None, **data):
     cfg, raw, _ = load(TrainConfig, raw, base_dir=TMP)
     shutil.rmtree(cfg.run_dir, ignore_errors=True)
     cfg.run_dir.mkdir(parents=True)
+    (cfg.run_dir / "config_used_train.json").write_text(json.dumps(dict(raw, _base_dir=str(TMP))))  # as main_train
     return cfg
 
 
@@ -81,7 +82,25 @@ def test_cache_source_and_resume():
     cfg.optim.epochs = 3
     training.run(cfg, cfg.run_dir, resume=True)
     assert [r["epoch"] for r in _rows(cfg)] == ["0", "1", "2"]
+    _eval_frames(cfg)
     return "val nodal error %.2f mm after 2 epochs" % float(rows[1]["val/nodal_error_mean"])
+
+
+def _eval_frames(cfg):
+    """scripts/eval_frames.py on the run: a row per validation frame; its mean error is the training's."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eval_frames", helpers.ROOT / "scripts" / "eval_frames.py")
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+    assert ev.main([str(cfg.run_dir), "--checkpoint", "last", "--top", "3"]) == 0
+    with open(cfg.run_dir / "eval" / "frames_val_last.csv") as f:
+        frames = list(csv.DictReader(f))
+    last = _rows(cfg)[-1]
+    assert 0 < len(frames) <= 2 * helpers.GEN["frames"], len(frames)  # 2 validation runs of the val lung
+    assert {r["lung_id"] for r in frames} == set(json.loads((cfg.run_dir / "split.json").read_text())["val"])
+    mean = sum(float(r["err_mean"]) for r in frames) / len(frames)
+    assert abs(mean - float(last["val/nodal_error_mean"])) < 1e-3 * max(1.0, mean), (mean, last)
+    assert "collapse_percent_error_abs" in frames[0] and frames[0]["position"]
 
 
 def test_online_source():

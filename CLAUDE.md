@@ -48,6 +48,7 @@ python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DI
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python scripts/cache_status.py CACHE/GENERATION [--watch S]                   # a generation's runs, throughput, failures
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
+python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 ```
 
 Real-lung test fixtures (`tests/helpers.py`): karl04 of `../lung_collapse/results/FEM_v3/karl04` prepared as

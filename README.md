@@ -61,6 +61,8 @@ python scripts/cache_status.py /home/jovyan/Dataset_Lungs/GNN/cache/gen_v1 [--wa
 python main_train.py --config configs/train/exp1_data.json
 python main_train.py --config configs/train/exp2_data_phys.json --set loss.terms.1.weight=0.3 run_name=exp2_w03
 python main_train.py --config configs/train/exp1_data.json --resume
+python scripts/eval_frames.py /home/jovyan/Dataset_Lungs/GNN/runs/<run_name> [--checkpoint best|last] [--split val|train]
+                                    # a row per frame (eval/frames_<split>_<checkpoint>.csv), worst frames, by position / q0 / lung
 ```
 
 Every stage writes its folder with `config_used_<stage>.json`, `versions.json` and `logs/`. A training run goes to
@@ -70,7 +72,7 @@ a `run_name` already used is refused unless `--resume`:
 
 ```
 runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv  data_seen.jsonl
-                  logs/{train.log, generator_*.log}  checkpoints/{last,best}.pt
+                  logs/{train.log, generator_*.log}  checkpoints/{last,best}.pt  eval/ (scripts/eval_frames.py)
 ```
 
 ## Experiments
