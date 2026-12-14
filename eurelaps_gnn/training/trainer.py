@@ -162,18 +162,25 @@ def run(cfg, run_dir, resume=False):
                            cache_frames=sum(v["frames"] for v in c.values()))
                 with open(run_dir / "data_seen.jsonl", "a") as f:
                     f.write(json.dumps(dict(epoch=epoch, runs={k: v["ok"] + v["failed"] for k, v in c.items()})) + "\n")
-            score = row.get("train/total", math.inf)
+            # best.pt: by checkpoint.best_by on the epochs that validate; by the training loss only without a
+            # validation set (an epoch without validation never competes: with validate.every_epochs > 1 a training
+            # loss against a validation error in mm would pick the best by the wrong number, 2026-12-14)
+            score = row.get("train/total", math.inf) if data.val_loader is None else None
             if data.val_loader is not None and (epoch + 1) % cfg.validate.every_epochs == 0:
                 v = evaluate(model, data.val_loader, metrics, val_loss, device, dtype)
                 row.update({"val/%s" % k: x for k, x in v.items()})
-                score = row.get(cfg.checkpoint.best_by, score)
+                if cfg.checkpoint.best_by not in row:
+                    raise ValueError("checkpoint.best_by %s: not among the validation values (%s)"
+                                     % (cfg.checkpoint.best_by, ", ".join(k for k in row if k.startswith("val/"))))
+                score = row[cfg.checkpoint.best_by]
             csvlog.write(row)
             log.info("epoch %d: %s", epoch, ", ".join("%s %.4g" % (k, v) for k, v in row.items()
                                                        if isinstance(v, float) and (k.startswith("train/total")
                                                                                     or k.startswith("val/nodal_error_mean")
                                                                                     or k == "val/loss")))
-            improved = score < best
-            best = min(best, score)
+            improved = score is not None and score < best
+            if improved:
+                best = score
             if "last" in cfg.checkpoint.keep:
                 checkpoint.save(ckpt_dir / "last.pt", model, opt, sched, epoch, best, loss_state=loss_fn.state_dict())
             if improved and "best" in cfg.checkpoint.keep:

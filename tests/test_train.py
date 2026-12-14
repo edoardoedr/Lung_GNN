@@ -83,7 +83,23 @@ def test_cache_source_and_resume():
     training.run(cfg, cfg.run_dir, resume=True)
     assert [r["epoch"] for r in _rows(cfg)] == ["0", "1", "2"]
     _eval_frames(cfg)
+    _best_on_validated_epochs()
     return "val nodal error %.2f mm after 2 epochs" % float(rows[1]["val/nodal_error_mean"])
+
+
+def _best_on_validated_epochs():
+    """validate.every_epochs 2: best.pt is chosen among the validated epochs (1, 3) by the validation error,
+    never by the training loss of the others."""
+    import torch
+    cfg = _cfg("smoke_every2")
+    cfg.optim.epochs, cfg.validate.every_epochs = 4, 2
+    training.run(cfg, cfg.run_dir)
+    rows = _rows(cfg)
+    val = {int(r["epoch"]): float(r["val/nodal_error_mean"]) for r in rows if r.get("val/nodal_error_mean")}
+    assert sorted(val) == [1, 3], val
+    st = torch.load(cfg.run_dir / "checkpoints/best.pt", weights_only=False)
+    want = min(val, key=val.get)
+    assert st["epoch"] == want and abs(st["best"] - val[want]) < 1e-9, (st["epoch"], st["best"], val)
 
 
 def _eval_frames(cfg):
