@@ -25,6 +25,12 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       `configs/templates/new_patient.json`; tested on karl04's left lobes + CT (`tests/test_prepare.py`). Replaces
       the planned kind `labelmaps` (GNN_PLAN.md 3.1 still names it).
 
+- [x] Prepare M1 on the server (2026-12-13/14): spie_aapm BE001, BE002, BE006, BE007, BE010 = 10 lungs. 9 at once
+      (550-1140 nodes, rho 145-235 kg/m3, phi 0.14-0.22, lobe union x1.000-1.001, sign +1, sign check ~1.5 s on
+      the GPU); BE002 left rejected by the geometry step (ACVD non-manifold edge) -> smoothing fallback
+      (`merge_sigma_retry`, tested locally on that lung: sigma 1.5). `run_steps`' sys.exit no longer stops a
+      dataset. `scripts/qc_lungs.py` flags lungs to look at.
+
 ## Decided (2026-12-12)
 
 - eurelaps_lung 0.6.2 (tags v0.6.0-v0.6.2, 2026-12-13), pinned in pyproject.toml. What changed for the GNN: the
@@ -50,9 +56,11 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
 
 ## To do
 
-- [ ] Server: `main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs <5 patients>` (M1), check the
-      reports (`merge.volume_ratio` ~1.00–1.03, nodes, side, ct_density, phi, sign check), the merged surfaces in
-      Slicer, the `ct` warnings (inflated-mode CT, LAA950 > 40 %); then the three datasets.
+- [ ] spie_aapm BE002: both lungs ~0.9-1.0 L, rho 400-450 kg/m3, LAA950 0 %, phi 0.38-0.43: an expiration-like CT
+      (or consolidation): look at it in Slicer; exclude the patient (data.exclude) unless the CT is a normal
+      inspiration. The user decides the QC thresholds after `scripts/qc_lungs.py` on all 136 lungs.
+
+- [ ] Server: the three IDC datasets (`idc_*.json`), then `scripts/qc_lungs.py`; the failed lungs' errors in the logs.
 
 - [ ] Server: prepare the cohort as test lungs (`main_prepare.py --config configs/datasets/cohort_v3.json`), check the
       reports (side, phi, sign check time).

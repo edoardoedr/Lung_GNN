@@ -43,6 +43,8 @@ pip install -e ".[physicsnemo]"   # only where PhysicsNeMo 2.3.0 runs (torch >= 
 # 1. prepare lungs (once): eurelaps_lung config -> lungs/<lung_id>/{lung.json, static.npz, prepare_report.json}
 python main_prepare.py --config configs/datasets/idc_spie_aapm.json [--lungs CT-Training-BE001 ...]  # public CTs: training
 python main_prepare.py --config configs/datasets/cohort_v3.json            # the 16 patients, as test lungs
+python scripts/qc_lungs.py --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs/*' --setups /home/jovyan/Dataset_Lungs/GNN/fem_setups --csv qc.csv
+                                    # flags (density, volume, LAA, merge, nodes, sign), failed lungs, patients to check
 
 # 2. (optional) fill the cache without training; main_train.py with data.source "online" does it itself
 python main_generate.py --config configs/generate.json --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs/*' \

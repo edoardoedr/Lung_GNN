@@ -55,8 +55,8 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
         try:
             run_steps(cfg, list(steps))
         except SystemExit as e:          # run_steps exits on a failed step (its CLI): here one lung fails, not the dataset
-            raise RuntimeError("%s: eurelaps_lung steps %s failed (exit %s; the step's error is logged above)"
-                               % (meta["lung_id"], list(steps), e.code)) from None
+            raise RuntimeError("eurelaps_lung steps %s failed (exit %s; the step's error is logged above)"
+                               % (list(steps), e.code)) from None
         cfg = load_config(eurelaps_config, overrides)             # the ct values, now measured
     problem = CollapseProblem.load(cfg.setup_dir / "problem.npz")
     if not problem.has_wall_field:

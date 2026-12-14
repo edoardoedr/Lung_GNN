@@ -3,7 +3,8 @@ CT beside), two lungs per patient (GNN_PLAN.md 3.1).
 
 Per patient and side:
     <setups_dir>/<lung_id>/inputs/lung_<side>.vtk   the lung surface: union of its lobes (merge_lobes)
-    <setups_dir>/<lung_id>/inputs/merge.json        volumes of the lobes and of the union
+    <setups_dir>/<lung_id>/inputs/merge.json        volumes of the lobes and of the union, the smoothing used and
+                                                    the rejected ones (geometry_problem, merged_lung)
     <setups_dir>/<lung_id>/eurelaps_config.json     the template with this lung's paths (inflated lung only)
     <setups_dir>/<lung_id>/...                      the eurelaps_lung output_dir: ct, geometry, hilum, fem/setup
 then prepare_lung (lungs/<lung_id>/). A lung already merged / set up is reused.
@@ -96,8 +97,50 @@ def lungs_of(ds):
     return [("%s_%s_%s" % (ds.name, d.name, side), d.name, side, d) for d in dirs for side in s.sides]
 
 
+def geometry_problem(cfg, surface):
+    """Why eurelaps_lung's geometry step would reject this lung surface (its remesh with the config's geometry
+    settings: watertight after ACVD, fillable by Netgen), None if it accepts it. Deterministic: the step itself
+    then gives the same mesh."""
+    from eurelaps_lung.data_io import read_surface
+    from eurelaps_lung.surface_mesh import remesh
+    try:
+        remesh(read_surface(surface, space="LPS", input_space=cfg.geometry.input_space), cfg.geometry,
+               check_volume_mesh=True)
+    except RuntimeError as e:
+        return str(e)
+    return None
+
+
+def merged_lung(lobes, lung, merge_file, s, cfg):
+    """The lung surface the geometry step accepts: the union of the lobes with merge_sigma_vox, else with the
+    next merge_sigma_retry (more smoothing: ACVD can leave a non-manifold edge on some surfaces, 2026-12-14
+    spie_aapm BE002 left). A merge already on disk is reused when it is accepted. Returns the merge report,
+    with the rejected attempts."""
+    rejected = []
+    for sigma in [s.merge_sigma_vox] + list(s.merge_sigma_retry):
+        old = json.loads(merge_file.read_text()) if merge_file.is_file() and lung.is_file() else None
+        if old is not None and old.get("sigma_vox") == sigma:
+            rep = old
+        else:
+            missing = [str(p) for p in lobes if not p.is_file()]
+            if missing:
+                raise FileNotFoundError("lobes missing: %s" % ", ".join(missing))
+            rep = merge_lobes(lobes, lung, s.merge_spacing_mm, s.merge_closing_mm, sigma)
+        why = geometry_problem(cfg, lung)
+        if why is None:
+            rep["rejected"] = rejected
+            merge_file.write_text(json.dumps(rep, indent=2))
+            return rep
+        log.warning("%s with sigma %.1f voxels: %s", lung.parent.parent.name, sigma, why)
+        rejected.append(dict(sigma_vox=sigma, error=why))
+        merge_file.write_text(json.dumps(dict(rep, rejected=rejected), indent=2))
+    raise RuntimeError("no merge of the lobes accepted by the geometry step (sigma %s): %s"
+                       % ([r["sigma_vox"] for r in rejected], rejected[-1]["error"]))
+
+
 def run(ds, only, prepare_lung):
     """Every lung of a kind-"surfaces" dataset (only: lung or patient ids)."""
+    from eurelaps_lung.config import load_config
     s = ds.surfaces
     out, setups = ds.path(ds.output_dir), ds.path(s.setups_dir)
     done, failed = [], []
@@ -108,26 +151,24 @@ def run(ds, only, prepare_lung):
             setup = setups / lung_id
             lung = setup / "inputs" / ("lung_%s.vtk" % side)
             merge_file = setup / "inputs" / "merge.json"
-            if not (lung.is_file() and merge_file.is_file()):
-                lobes = [pdir / f for f in s.lobes[side]]
-                missing = [str(p) for p in lobes if not p.is_file()]
-                if missing:
-                    raise FileNotFoundError("lobes missing: %s" % ", ".join(missing))
-                rep = merge_lobes(lobes, lung, s.merge_spacing_mm, s.merge_closing_mm)
-                merge_file.write_text(json.dumps(rep, indent=2))
-            merge = json.loads(merge_file.read_text())
             ct = ds.path(s.ct.replace("{patient}", patient)) if s.ct else None
             if ct is not None and not ct.is_file():
                 raise FileNotFoundError("CT missing: %s" % ct)
             for k, f in s.structures.items():
                 if not (pdir / f).is_file():
                     raise FileNotFoundError("%s missing: %s" % (k, pdir / f))
+            setup.mkdir(parents=True, exist_ok=True)
             cfg_file = setup / "eurelaps_config.json"
             raw = lung_config(ds.path(s.template), pdir, setup, lung, s.structures, ct, "%s_%s" % (patient, side))
             cfg_file.write_text(json.dumps(raw, indent=2))
+            ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
+            cfg = load_config(cfg_file, ov)
+            if (cfg.setup_dir / "problem.npz").is_file() and merge_file.is_file():
+                merge = json.loads(merge_file.read_text())            # set up already: its surface stays
+            else:
+                merge = merged_lung([pdir / f for f in s.lobes[side]], lung, merge_file, s, cfg)
             meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None,
                         side=side)
-            ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
             done.append(prepare_lung(cfg_file, ov, out / lung_id, meta, s.steps, ds.sign_check,
                                      extra=dict(merge=merge, patient_dir=str(pdir))))
         except Exception as e:                                    # one bad lung does not stop the dataset

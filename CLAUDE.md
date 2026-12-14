@@ -42,6 +42,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 /opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_train.py      # the three data sources end to end
 python main_prepare.py --config configs/datasets/<d>.json [--lungs ID ...]
+python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
@@ -73,6 +74,12 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
 
 ## Implementation notes
+
+- **Prepare, kind surfaces**: eurelaps_lung's `run_steps` calls `sys.exit(1)` on a failed step (its CLI); `prepare_lung`
+  turns that `SystemExit` into one lung's error, so a dataset goes on. The lobe union is checked against the geometry
+  step's own remesh first (`surfaces.geometry_problem`, deterministic): ACVD can leave a non-manifold edge on some
+  surfaces whatever the cluster count (spie_aapm BE002 left), then the union is redone with more smoothing
+  (`merge_sigma_retry`); the sigma used is in `merge.json`.
 
 - **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
   line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created
