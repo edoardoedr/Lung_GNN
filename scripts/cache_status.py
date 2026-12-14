@@ -54,16 +54,17 @@ def report(gen_dir, recent_min):
     err = [r for r in rows if "error" in (r.get("params") or {})]
     failed = [r for r in rows if r["status"] != "ok" and r not in err]
     span_h = max(t.max() - t.min(), 1.0) / 3600.0
-    recent = t > now - 60 * recent_min
+    window_min = min(recent_min, max((now - t.min()) / 60.0, 1e-3))    # not more than the generation has run
+    recent = t > now - 60 * window_min
     print("runs %d: ok %d, failed %d (solver), error %d | lungs with runs %d / %d | frames %d" % (
         len(rows), len(ok), len(failed), len(err), len({r["lung_id"] for r in rows}), len(lungs),
         sum(r["n_frames"] for r in rows)))
-    print("throughput: %.0f runs/h overall (%s from the first run), %.0f runs/h in the last %d min | last run %s ago"
-          % (len(rows) / span_h, hms(t.max() - t.min()), recent.sum() * 60.0 / recent_min, recent_min,
+    print("throughput: %.0f runs/h overall (%s from the first run), %.0f runs/h in the last %.0f min | last run %s ago"
+          % (len(rows) / span_h, hms(t.max() - t.min()), recent.sum() * 60.0 / window_min, window_min,
              hms(now - t.max())))
     w = Counter(r["worker"] for r in rows)
     wr = Counter(r["worker"] for r, x in zip(rows, recent) if x)
-    print("per worker: " + ", ".join("%s %d (%.0f/h now)" % (k, w[k], wr[k] * 60.0 / recent_min) for k in sorted(w)))
+    print("per worker: " + ", ".join("%s %d (%.0f/h now)" % (k, w[k], wr[k] * 60.0 / window_min) for k in sorted(w)))
     el = np.array([r["params"].get("elapsed_s", np.nan) for r in ok], float)
     el = el[np.isfinite(el)]
     print("solve time of an ok run [s] p5/50/95: %s, max %.0f" % (pct(el, fmt="%.0f"), el.max() if len(el) else 0))

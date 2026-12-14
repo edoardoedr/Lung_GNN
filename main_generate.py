@@ -3,7 +3,8 @@
 show the random config of one run (GNN_PLAN.md 4).
 
     python main_generate.py --config configs/generate.json --lungs 'lungs/*' --cache cache --generation gen_v1 \\
-        [--workers 2] [--device cuda] [--target 200] [--val ID ...] [--set key=value ...]
+        [--workers 2] [--device cuda] [--target 200] [--val ID ...] [--exclude-from TRAIN_CONFIG] [--exclude ID ...]
+        [--set key=value ...]
     python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 """
 
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 
 from eurelaps_gnn import generate
-from eurelaps_gnn.config import GenerateConfig, PoolConfig, load
+from eurelaps_gnn.config import GenerateConfig, PoolConfig, TrainConfig, load
 from eurelaps_gnn.runner import setup_logging, start
 
 
@@ -31,6 +32,8 @@ def main(argv=None):
     ap.add_argument("--target", type=int, default=200, help="runs per lung (0: no limit)")
     ap.add_argument("--val", nargs="*", default=[], help="validation lung ids (their seeds first)")
     ap.add_argument("--val-runs", type=int, default=10)
+    ap.add_argument("--exclude-from", metavar="TRAIN_CONFIG", help="leave out its data.exclude lungs")
+    ap.add_argument("--exclude", nargs="*", default=[], metavar="ID", help="lung ids left out")
     a = ap.parse_args(argv)
     gen, raw, base = load(GenerateConfig, a.config, a.set)
     if a.show:
@@ -41,11 +44,15 @@ def main(argv=None):
         return 0
     if not a.lungs:
         ap.error("--lungs is required (or --show)")
+    exclude = list(a.exclude)
+    if a.exclude_from:
+        exclude += list(load(TrainConfig, a.exclude_from)[0].data.exclude)
     pool = PoolConfig(workers=a.workers, device=a.device, python=a.python, val_runs_per_lung=a.val_runs,
                       target_runs_per_lung=a.target or None)
     cache = Path(a.cache).resolve()
     start(cache / a.generation / "_generate", "generate", raw)
-    generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(), cache / a.generation / "_generate" / "logs")
+    generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(), cache / a.generation / "_generate" / "logs",
+                 exclude)
     return 0
 
 

@@ -13,13 +13,17 @@ from . import sampling
 log = logging.getLogger(__name__)
 
 
-def run(gen_cfg, gen_raw, lung_patterns, cache_dir, generation, pool_cfg, val=(), base_dir=None, log_dir=None):
+def run(gen_cfg, gen_raw, lung_patterns, cache_dir, generation, pool_cfg, val=(), base_dir=None, log_dir=None,
+        exclude=()):
     """Fill the cache with the workers of pool_cfg until every lung has pool_cfg.target_runs_per_lung runs
-    (or until stopped). val: lung ids treated as validation lungs (their seeds 0..val_runs-1 first)."""
+    (or until stopped). val: lung ids treated as validation lungs (their seeds 0..val_runs-1 first); exclude:
+    lung ids left out (a train config's data.exclude)."""
     from .pool import GeneratorPool
-    folders = find_lungs(lung_patterns, base_dir)
+    folders = find_lungs(lung_patterns, base_dir, exclude)
     if not folders:
         raise ValueError("no prepared lung matches %s" % lung_patterns)
+    if exclude:
+        log.info("%d lungs, %d ids excluded", len(folders), len(set(exclude)))
     cache = Cache(cache_dir, generation, strip_comments(gen_raw), folders)
     val = [v for v in val if v in folders]
     train = [k for k in folders if k not in val]

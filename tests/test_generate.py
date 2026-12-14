@@ -68,6 +68,29 @@ def test_pool_processes():
     return "4 runs by 2 processes, %s" % ", ".join("%s %s" % (k, v) for k, v in counts.items())
 
 
+def test_exclude_from_train_config():
+    """main_generate.py --exclude-from: the train config's data.exclude (and --exclude) reach the generator, which
+    leaves those lungs out."""
+    import sys
+    from unittest import mock
+    sys.path.insert(0, str(helpers.ROOT))
+    import main_generate
+    from eurelaps_gnn import generate
+    from eurelaps_gnn.data.static import find_lungs
+    train = TMP / "exclude_train.json"
+    train.write_text(json.dumps({"extends": str(helpers.ROOT / "configs/train/base.json"),
+                                 "data": {"exclude": ["test_b"]}}))
+    seen = {}
+    with mock.patch.object(generate, "run", lambda *a, **k: seen.update(exclude=k.get("exclude", a[9] if len(a) > 9 else None))):
+        main_generate.main(["--config", str(helpers.ROOT / "configs/generate.json"), "--lungs", str(TMP / "lungs/*"),
+                            "--cache", str(TMP / "exclude_cache"), "--generation", "g", "--exclude-from", str(train),
+                            "--exclude", "test_c"])
+    assert seen["exclude"] == ["test_c", "test_b"], seen
+    helpers.prepared_lungs()
+    assert list(find_lungs([str(TMP / "lungs/*")], exclude=seen["exclude"])) == ["test_a"]
+    shutil.rmtree(TMP / "exclude_cache", ignore_errors=True)
+
+
 def test_show():
     from eurelaps_gnn import generate
     lungs = helpers.prepared_lungs()
