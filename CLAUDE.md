@@ -47,6 +47,7 @@ python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # qu
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python scripts/cache_status.py CACHE/GENERATION [--watch S]                   # a generation's runs, throughput, failures
+python scripts/rebase_generation.py CACHE/GENERATION --config configs/generate.json [--apply]   # new sampling: keep the runs drawn identically
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 ```
@@ -108,6 +109,12 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   server's container shows 128 cores and allows 16 (2026-12-14): threads sized on 128 (4 generator workers x 32,
   a training at torch's default) stalled a training's normaliser fit at 1600 % CPU. Prepare workers, generator
   workers (`threads`) and the training process (`threads`, null = CPUs / 4) are sized on it.
+- **Rebasing a generation** (`scripts/rebase_generation.py`): a run's draw is a function of its own Sobol point,
+  one coordinate per parameter, so a new law for one parameter changes only the runs whose value changes; the
+  script keeps a run whose eurelaps_lung overrides are the same strings under the new `sampling` (nothing else
+  may change), moves the others to `_dropped/`, rewrites the index and `generation.json` (old settings under
+  `rebased`); the generator then solves the missing seeds first. Used 2026-12-14 on gen_v1: turn "collapsing"
+  (20 %) dropped, the data are turn "inflated" only (the user's model).
 - **Samplers yield descriptors** (`("run", path, frame, mirrored)` / `("load", lung, seed, lam, mirrored)`), so the
   DataLoader workers (persistent) never hold a stale list; each worker has its own `StaticStore` and an LRU of open
   runs. The mirror is decided in the sampler (deterministic per epoch).

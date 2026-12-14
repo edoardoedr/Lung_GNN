@@ -190,7 +190,9 @@ class SamplingConfig:
     collapse: dict = field(default_factory=lambda: {"supine": 0.5, "lateral_up": 0.3, "cone": 0.2})
     cone_deg: float = 30.0                                              # "cone": around supine or lateral_up
     tilt_x_deg: list = field(default_factory=lambda: [-20.0, 20.0])     # Trendelenburg, "cone" class only
-    turn: dict = field(default_factory=lambda: {"inflated": 0.8, "collapsing": 0.2})
+    # turned with the lung inflated, then collapsed (eurelaps_lung's model); "collapsing" (gravity turned while
+    # collapsing, its model before 2026-12-02) is not part of the data (user, 2026-12-14)
+    turn: dict = field(default_factory=lambda: {"inflated": 1.0})
     nu: typing.Any = 0.30                                               # a number, or [lo, hi] uniform
 
     def __post_init__(self):

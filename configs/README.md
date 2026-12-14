@@ -20,7 +20,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `sampling.collapse` | {supine 0.5, lateral_up 0.3, cone 0.2} | weights of the collapse positions: supine, prone, lateral_up / lateral_down (this lung up / down), cone |
 | `sampling.cone_deg` | 30 | "cone": uniform on a cap of this angle around supine or lateral_up |
 | `sampling.tilt_x_deg` | [-20, 20] | "cone": head-up / down tilt (rotation about x) |
-| `sampling.turn` | {inflated 0.8, collapsing 0.2} | `physics.gravity.turn` weights |
+| `sampling.turn` | {inflated 1.0} | `physics.gravity.turn` weights. `inflated`: the patient is turned with the lung inflated, then collapses (eurelaps_lung's model); `collapsing` (gravity turned during the collapse, its model before 2026-12-02) is not part of the data (2026-12-14: gen_v1 had 20 %, dropped by `scripts/rebase_generation.py`) |
 | `sampling.nu` | 0.30 | ν, or [lo, hi] uniform |
 | `lung_overrides` | [] | `--set` items on every lung.json (part of the generation: no machine settings) |
 

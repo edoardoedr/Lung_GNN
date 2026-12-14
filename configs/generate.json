@@ -10,7 +10,7 @@
     "collapse": {"supine": 0.5, "lateral_up": 0.3, "cone": 0.2},
     "cone_deg": 30,
     "tilt_x_deg": [-20, 20],
-    "turn": {"inflated": 0.8, "collapsing": 0.2},
+    "turn": {"inflated": 1.0},
     "nu": 0.30
   },
   "lung_overrides": []

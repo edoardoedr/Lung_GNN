@@ -32,6 +32,70 @@ def test_draws():
     return "positions %s" % {k: round(v, 3) for k, v in frac.items()}
 
 
+
+def test_rebase_generation():
+    """scripts/rebase_generation.py: a generation drawn with 20 % "collapsing" moved to {"inflated": 1.0} keeps
+    the inflated runs (their draw is unchanged), drops the others; the Cache then opens with the new settings
+    and the generator would solve the dropped seeds again."""
+    import importlib.util
+    from eurelaps_gnn.data.cache import Cache
+    spec = importlib.util.spec_from_file_location("rebase", helpers.ROOT / "scripts" / "rebase_generation.py")
+    rb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rb)
+    root = TMP / "rebase"
+    shutil.rmtree(root, ignore_errors=True)
+    lung = root / "lungs" / "L"
+    lung.mkdir(parents=True)
+    (lung / "prepare_report.json").write_text(json.dumps(dict(side="left", hashes={})))
+    old = dict(frames=2, seed=0, sampling=dict(turn={"inflated": 0.8, "collapsing": 0.2}))
+    new = dict(frames=2, seed=0, sampling=dict(turn={"inflated": 1.0}))
+    c = Cache(root / "cache", "g", old)
+    (c.dir / "lungs.json").write_text(json.dumps({"L": dict(folder=str(lung), hashes={})}))
+    s_old = build(GenerateConfig, old, "generate").sampling
+    turns = {}
+    for seed in range(40):
+        d = sampling.draw(s_old, 0, "L", "left", seed)
+        turns[seed] = d.turn
+        arrays = dict(status=np.array("ok"), lam=np.array([0.5, 1.0]))
+        c.write_run("L", seed, arrays, dict(d.to_dict(), overrides=sampling.overrides(d)), "w%d" % (seed % 2))
+    n_col = sum(t == "collapsing" for t in turns.values())
+    assert 0 < n_col < 40
+    cfg = root / "new.json"
+    cfg.write_text(json.dumps(new))
+    assert rb.main([str(c.dir), "--config", str(cfg)]) == 0                   # report only: nothing changes
+    assert len(Cache(root / "cache", "g", old).done_seeds("L")) == 40
+    (c.dir / "claims" / "L").mkdir(parents=True, exist_ok=True)
+    (c.dir / "claims" / "L" / "3").write_text("x")
+    try:
+        rb.main([str(c.dir), "--config", str(cfg), "--apply"])
+        raise AssertionError("a running generator was not refused")
+    except SystemExit as e:
+        assert "stop the generator" in str(e)
+    (c.dir / "claims" / "L" / "3").unlink()
+    bad = root / "bad.json"
+    bad.write_text(json.dumps(dict(new, frames=3)))
+    try:
+        rb.main([str(c.dir), "--config", str(bad), "--apply"])
+        raise AssertionError("a change outside sampling was accepted")
+    except SystemExit as e:
+        assert "frames" in str(e)
+    assert rb.main([str(c.dir), "--config", str(cfg), "--apply"]) == 0
+    c2 = Cache(root / "cache", "g", new)                                       # the new settings: no mismatch
+    kept = c2.done_seeds("L")
+    assert kept == {k for k, t in turns.items() if t == "inflated"}, kept
+    assert all(c2.run_path("L", k).is_file() == (k in kept) for k in range(40))
+    assert len(list((c2.dir / "_dropped").rglob("*.npz"))) == n_col
+    g = json.loads((c2.dir / "generation.json").read_text())
+    assert g["rebased"][0]["dropped"] == n_col and g["rebased"][0]["previous"] == old
+    try:
+        Cache(root / "cache", "g", old)
+        raise AssertionError("the old settings still open the generation")
+    except ValueError:
+        pass
+    shutil.rmtree(root)
+    return "%d of 40 runs collapsing, dropped" % n_col
+
+
 def test_reuse_equals_fresh():
     from eurelaps_gnn.generate.worker import Generator
     lungs = helpers.prepared_lungs()
