@@ -46,11 +46,11 @@ def test_claims_and_index():
     assert c2.claimed("L1") == {0}
     c1.write_run("L1", 0, _arrays(), dict(E_Pa=1.0), "w1")
     c1.release("L1", 0)
-    assert not c2.claim("L1", 0)                             # done: never claimed again
+    assert not c2.claim("L1", 0)                             # done: never claimed again (claim read the line)
     # a line being written is not read until complete
     with open(c1.dir / "index" / "w2.jsonl", "a") as f:
         f.write('{"lung_id": "L1", "seed": 1')
-    assert c2.refresh() == 1 and [e.seed for e in c2.runs("L1")] == [0]
+    assert c2.refresh() == 0 and [e.seed for e in c2.runs("L1")] == [0]
     with open(c1.dir / "index" / "w2.jsonl", "a") as f:
         f.write(', "status": "failed", "n_frames": 1, "time": 1e12, "path": "runs/L1/000001.npz"}\n')
     assert c2.refresh() == 1 and [e.seed for e in c2.runs("L1")] == [0, 1]
@@ -58,6 +58,35 @@ def test_claims_and_index():
     # stale claims are taken over
     assert c1.claim("L1", 5)
     assert not c2.claim("L1", 5, stale_s=3600) and c2.claim("L1", 5, stale_s=-1)
+
+
+def test_orphan_run():
+    """A run file without its index line (its writer killed between the two) is removed by the next claim and
+    solved again; a run being written (claimed) or indexed is not touched; next_task + claim do not spin on it."""
+    import random
+    from eurelaps_gnn.generate.worker import next_task
+    root = _fresh("orphan")
+    lungs = {"L1": _fake_lung(root / "lungs", "L1"), "L2": _fake_lung(root / "lungs", "L2")}
+    c = Cache(root / "cache", "g", GEN, lungs)
+    for lung in ("L1", "L2"):
+        c.write_run(lung, 0, _arrays(), {}, "w1")
+    c.write_run("L2", 1, _arrays(), {}, "w1")
+    orphan = c.run_path("L1", 1)
+    np.savez(orphan, **_arrays())                            # the writer died before the index line
+    c.refresh()
+    assert next_task(c, ["L1", "L2"], [], 0, None, random.Random(0)) == ("L1", 1)   # the fewest runs: L1
+    orphan.unlink()                                          # a writer: claim, run file, (index line), release
+    writer = Cache(root / "cache", "g", GEN)
+    assert writer.claim("L1", 1)
+    np.savez(orphan, **_arrays())                            # between its run file and its index line
+    assert not c.claim("L1", 1) and orphan.is_file()         # claimed: not touched
+    writer.release("L1", 1)                                  # ... and killed (released, no index line)
+    assert c.claim("L1", 1) and not orphan.exists()          # ours now: the orphan is gone, solved again
+    c.write_run("L1", 1, _arrays(), {}, "w1")
+    c.release("L1", 1)
+    assert not c.claim("L1", 1) and c.run_path("L1", 1).is_file()   # indexed: never claimed again
+    c2 = Cache(root / "cache", "g", GEN)                     # a process that has not read the line yet
+    assert not c2.claim("L1", 1) and c2.run_path("L1", 1).is_file() and 1 in c2.done_seeds("L1")
 
 
 def test_reuse_rules():

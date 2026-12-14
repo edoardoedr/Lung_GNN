@@ -176,8 +176,12 @@ def worker_loop(task):
     stop = Path(task["stop_file"]) if task.get("stop_file") else None
     rng = random.Random("%s/%s" % (task["worker"], os.getpid()))
     stale = 2.0 * gen.max_solve_s * gen.frames + 300.0
+    parent = os.getppid()                            # the pool's process: gone -> stop (own session, no SIGINT)
     n = 0
     while not (stop is not None and stop.exists()):
+        if os.getppid() != parent:
+            log.info("worker %s: the generator process is gone: stopping (%d runs)", task["worker"], n)
+            break
         cache.refresh()
         t = next_task(cache, task["train"], task["val"], task["val_runs"], task.get("target"), rng)
         if t is None:
@@ -185,6 +189,7 @@ def worker_loop(task):
             break
         lung_id, seed = t
         if not cache.claim(lung_id, seed, stale_s=stale):
+            time.sleep(0.2 + rng.random() * 0.3)        # another worker has it: no busy loop
             continue
         try:
             try:

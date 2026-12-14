@@ -109,8 +109,13 @@ class Cache:
         return self.dir / "claims" / lung_id / str(seed)
 
     def claim(self, lung_id, seed, stale_s=None):
-        """True if this process now owns (lung, seed); a claim older than stale_s seconds is taken over."""
-        if self.run_path(lung_id, seed).is_file():
+        """True if this process now owns (lung, seed); a claim older than stale_s seconds is taken over.
+        A run file without its index line (its writer killed between the two: an orphan) is removed once the
+        claim is ours and a refresh still misses its line: the writer appends the line before it releases the
+        claim, so with the claim in hand a missing line is a dead writer (2026-12-14: one orphan made every
+        worker pick that lung, the fewest runs, and fail to claim it, for ever)."""
+        path = self.run_path(lung_id, seed)
+        if path.is_file() and seed in self.done_seeds(lung_id):
             return False
         p = self._claim_path(lung_id, seed)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -119,6 +124,14 @@ class Cache:
                 fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 os.write(fd, ("%s %d %.0f" % (socket.gethostname(), os.getpid(), time.time())).encode())
                 os.close(fd)
+                if path.is_file():
+                    self.refresh()
+                    if seed in self.done_seeds(lung_id):     # written and indexed meanwhile
+                        self.release(lung_id, seed)
+                        return False
+                    log.warning("run %s/%s has no index line (its writer was killed): removed, solved again",
+                                lung_id, seed)
+                    path.unlink(missing_ok=True)
                 return True
             except FileExistsError:
                 if stale_s is None:

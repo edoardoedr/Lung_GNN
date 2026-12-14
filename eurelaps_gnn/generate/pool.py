@@ -47,8 +47,12 @@ class GeneratorPool:
             tf = self.dir / ("task_%d.json" % i)
             tf.write_text(json.dumps(task, indent=2))
             out = open(self.log_dir / ("generator_%s.out" % worker), "a")
+            # own session: the terminal's Ctrl-C reaches the generator only, which stops the workers through
+            # the stop file after their current run (a worker interrupted between its run file and its index
+            # line left an orphan, 2026-12-14)
             self.procs.append(subprocess.Popen([python, "-m", "eurelaps_gnn.generate.worker", str(tf)],
-                                               stdout=out, stderr=subprocess.STDOUT, env=_env()))
+                                               stdout=out, stderr=subprocess.STDOUT, env=_env(),
+                                               start_new_session=True))
         log.info("generator pool %s: %d workers (%s), threads %d, logs in %s", self.id, n, python, threads,
                  self.log_dir)
         return self

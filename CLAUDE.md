@@ -95,7 +95,10 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 
 - **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
   line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created
-  with `O_EXCL`; stale claims (older than 2 × max_solve_s × frames + 5 min) are taken over. A generation is
+  with `O_EXCL`; stale claims (older than 2 × max_solve_s × frames + 5 min) are taken over. A run file without its index line (writer killed between the two) is removed by the claim
+  that finds it, after a refresh with the claim in hand (2026-12-14: one such orphan stalled every worker on that
+  lung). The workers run in their own session (Ctrl-C reaches the generator, which stops them by the stop file) and
+  stop when their parent is gone. A generation is
   defined by `generation.json` (the GenerateConfig without comments + eurelaps_lung version + rules hash): other
   settings or another FEM version raise `GenerationMismatch`; a lung whose `lung.json` / `problem.npz` hash changed
   too. `refresh()` reads only complete new lines. The index line carries per-frame `J_min`, volume ratio and wall
