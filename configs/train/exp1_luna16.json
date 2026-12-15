@@ -1,0 +1,5 @@
+{
+  "_comment": "Experiment 1 (data loss only, GNN_PLAN.md 7.1) on the IDC + LUNA16 lungs",
+  "extends": "base_luna16.json",
+  "run_name": "exp1_luna16"
+}

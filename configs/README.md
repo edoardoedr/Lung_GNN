@@ -42,6 +42,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.split.hold_out_dataset` | null | leave-one-dataset-out: this dataset is the validation |
 | `data.split.train_patients` | null | learning curve (GNN_PLAN.md 12.3): only the first k training patients of a fixed order (`split.json` `train_order`: shuffled per dataset with `seed`, interleaved so that every prefix keeps the datasets' proportions). The subsets of k = 10, 20, 40 are nested and the validation set is the same for all; null: all |
 | `data.split.seed` | 0 | |
+| `data.split.val_from` | null | an earlier run's `split.json`: its validation patients are the validation set, exactly (an error if one of them or one of their lungs is missing); every other patient trains, new datasets included (`train/base_luna16.json`: exp1_v1's validation patients, so the val errors compare with the IDC-only runs). Not with `hold_out_dataset`. A resumed run whose split would change (`data.lungs` matching new lungs) is an error |
 | `data.cache.dir`, `data.cache.generation` | cache, gen_v1 | the cache generation folder |
 | `data.cache.until` | null | source `cache`: only runs finished before this unix time (reproducible) |
 | `data.cache.max_runs_per_lung` | null | ... or only the first k runs of each lung |

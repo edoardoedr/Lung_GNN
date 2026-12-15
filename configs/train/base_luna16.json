@@ -1,0 +1,10 @@
+{
+  "_comment": "Training lungs doubled with LUNA16 (2026-12-15): the IDC lungs of base.json + luna16_*, the same cache generation gen_v1 (its runs of the LUNA16 lungs: main_generate.py --lungs '.../lungs/luna16_*' --generation gen_v1 --target 50). The validation patients are exp1_v1's (split.val_from), exactly: every LUNA16 patient trains, and the val errors compare with the IDC-only runs on the same frames (val.json). split.train_patients (learning curve) takes the first k of the training order, interleaved by dataset share. Keys: configs/README.md",
+  "extends": "base.json",
+  "run_name": "base_luna16",
+  "data": {
+    "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/spie_aapm_*", "/home/jovyan/Dataset_Lungs/GNN/lungs/nsclc_rg_*",
+              "/home/jovyan/Dataset_Lungs/GNN/lungs/anti_pd1_*", "/home/jovyan/Dataset_Lungs/GNN/lungs/luna16_*"],
+    "split": {"val_from": "/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1/split.json"}
+  }
+}

@@ -82,6 +82,15 @@ def test_cache_source_and_resume():
     cfg.optim.epochs = 3
     training.run(cfg, cfg.run_dir, resume=True)
     assert [r["epoch"] for r in _rows(cfg)] == ["0", "1", "2"]
+    lungs = cfg.data.lungs                                       # a resume whose lungs would change the split
+    cfg.data.lungs, cfg.optim.epochs = lungs[:1], 4
+    try:
+        training.run(cfg, cfg.run_dir, resume=True)
+        raise AssertionError("resume with another split accepted")
+    except ValueError as e:
+        assert "split changed" in str(e), e
+    cfg.data.lungs, cfg.optim.epochs = lungs, 3
+    assert len(json.loads((cfg.run_dir / "split.json").read_text())["train"]) == 1   # not overwritten
     _eval_frames(cfg)
     _best_on_validated_epochs()
     return "val nodal error %.2f mm after 2 epochs" % float(rows[1]["val/nodal_error_mean"])

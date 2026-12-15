@@ -230,12 +230,15 @@ class SplitConfig:
     hold_out_dataset: str | None = None  # leave-one-dataset-out: this dataset is the validation set
     seed: int = 0
     train_patients: int | None = None   # learning curve: the first k training patients of a fixed order (nested)
+    val_from: str | None = None         # an earlier run's split.json: its validation patients, exactly; the rest train
 
     def __post_init__(self):
         if self.by != "patient":
             raise ValueError("split.by: only 'patient' (a lung split would put both lungs of a CT on both sides)")
         if self.train_patients is not None and self.train_patients < 1:
             raise ValueError("split.train_patients: >= 1 or null (all)")
+        if self.val_from is not None and self.hold_out_dataset is not None:
+            raise ValueError("split.val_from and split.hold_out_dataset: one or the other")
 
 
 @dataclass

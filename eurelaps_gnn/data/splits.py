@@ -17,14 +17,25 @@ def lung_meta(folders):
     return out
 
 
-def split_lungs(meta, cfg):
-    """(train ids, val ids, record). cfg: config.SplitConfig."""
+def split_lungs(meta, cfg, previous=None):
+    """(train ids, val ids, record). cfg: config.SplitConfig. previous: the split.json named by cfg.val_from (read
+    by the caller): its validation patients are the validation set, exactly (an error if one of them, or one of
+    their lungs, is missing); every other patient, the new ones included, is a training patient."""
     patients = {}
     for lung_id, m in meta.items():
         patients.setdefault(m["patient_id"], []).append(lung_id)
     pdata = {p: dict(dataset=meta[ids[0]]["dataset"], sides=tuple(sorted(meta[i]["side"] for i in ids)))
              for p, ids in patients.items()}
-    if cfg.hold_out_dataset is not None:
+    if cfg.val_from is not None:
+        if previous is None:
+            raise ValueError("split.val_from %s: the earlier split.json was not given" % cfg.val_from)
+        val_p = {p for p, st in previous["patients"].items() if st == "val"}
+        missing = sorted(val_p - set(patients))
+        lost = sorted(set(previous["val"]) - set(meta))
+        if missing or lost:
+            raise ValueError("split.val_from %s: validation patient(s) %s / lung(s) %s not among the lungs (data.lungs, "
+                             "data.exclude): the validation set would differ" % (cfg.val_from, missing, lost))
+    elif cfg.hold_out_dataset is not None:
         if cfg.hold_out_dataset not in {d["dataset"] for d in pdata.values()}:
             raise ValueError("split.hold_out_dataset %s: no lung of that dataset" % cfg.hold_out_dataset)
         val_p = {p for p, d in pdata.items() if d["dataset"] == cfg.hold_out_dataset}
@@ -55,7 +66,10 @@ def split_lungs(meta, cfg):
     train = sorted(i for p in used for i in patients[p])
     val = sorted(i for p, ids in patients.items() if p in val_p for i in ids)
     status = lambda p: "val" if p in val_p else ("train" if p in used_set else "unused")
-    record = dict(by="patient", hold_out_dataset=cfg.hold_out_dataset, seed=cfg.seed,
+    if cfg.val_from is not None and val != sorted(previous["val"]):
+        raise ValueError("split.val_from %s: lungs %s of validation patients are not in its validation set" % (
+            cfg.val_from, sorted(set(val) - set(previous["val"]))))
+    record = dict(by="patient", hold_out_dataset=cfg.hold_out_dataset, val_from=cfg.val_from, seed=cfg.seed,
                   train_patients=cfg.train_patients, train_order=train_p,
                   patients={p: status(p) for p in sorted(patients)}, train=train, val=val)
     return train, val, record

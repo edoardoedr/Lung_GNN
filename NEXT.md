@@ -50,6 +50,59 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
   (2026-12-14: mgn_physicsnemo runs for the first time; MGN 15 x 128 on 16 graphs x 1200 nodes: 0.48 s / step,
   16.4 GB; torchvision must come from the cu129 index with torch; the test fixtures with `GNN_TEST_DEVICE=cuda`).
 
+## Campaign (decided 2026-12-15)
+
+Four phases in this order, one GPU (A100 MIG 3g.40gb: ~8 h per training alone, ~16 h with two at once). The user
+asked for neural operators after 3.5 mm; proposed here before it (same data as phase 1, no new generation, and the
+3.5 mm architecture depends on them: 15 MGN blocks reach ~150 mm at 10 mm, ~50 mm at 3.5 mm). Estimates
+2026-12-15, about 2-3 months in all; phase 3 is the least certain (the FEM's speed at 3.5 mm).
+
+### Phase 0: close the 10 mm campaign (~2-3 days, no code)
+
+- [ ] exp1_lc40, exp2_v1 to the end (running); exp1_mirror_v1 (queue B).
+- [ ] exp3 physics only (`exp3_phys.json`, not queued yet): the PINO reference for phase 2.
+- [ ] `val.json`, `cohort_fem.json`, `cohort_real{,_fit}.json` on every run; results in `results/RESULTS.md`.
+- Optional, postponed to phase 1: exp2 with ReLoBRaLo, λ_phys sweep (0.01, 1).
+- Rejected (user): exp1 with another seed; a training "closer to the cohort" (more clinical lungs / mirror).
+
+### Phase 1: LUNA16, ~440 more patients (~5-7 days)
+
+- [x] `configs/datasets/luna16.json`; prepare tested on the server (2 patients, 4 lungs, 2026-12-15).
+- [x] `data.split.val_from` (exp1_v1's validation patients exactly; LUNA16 all train), a resume whose split
+      would change is an error; `train/base.json` restricted to the IDC globs; `train/base_luna16.json`,
+      `exp1_luna16.json`, `exp2_luna16.json`.
+- [ ] After the phase 0 trainings: prepare (`--workers 8`, ~1.5-2.5 h, ~20 GB of fem_setups), `qc_lungs.py`
+      (phi 0.11-0.13 on the 4 test lungs: below the training's 0.185 and the cohort's 0.228).
+- [ ] Generation into gen_v1 for `luna16_*` (decide the target: 50 runs per lung ~26 h at ~1700 runs/h, no
+      training beside it).
+- [ ] exp1_luna16, exp2_luna16; learning curve 120 / 250 / all patients (`train_patients`). Key numbers: val
+      (same frames as the IDC runs) and cohort_fem (the domain gap, now 5.1-5.8 mm).
+
+### Phase 2: neural operators (GNN_PLAN.md 7.4, M6b; ~2-3 weeks)
+
+- [ ] Transolver (PhysicsNeMo): adapter to `SurrogateModel`, batches of graphs of different size (padding +
+      mask). ~1-2 days.
+- [ ] GINO (`neuraloperator` in the `lunggnn` env): latent grid with the signed distance from `problem.wall_grid`
+      (prepare / StaticStore), adapter. ~2-3 days.
+- [ ] DeepONet: branch = load + geometry code, trunk = nodes. ~1 day.
+- [ ] Contract tests, predict / evaluate for non-MGN models (export is MGN → mgn_torch only). ~1-2 days.
+- [ ] Experiments: the three on exp1, exp2 or exp3 (PINO) for the best, learning curve per architecture (the
+      decisive plot): ~8-10 trainings, 5-7 days of GPU. At 10 mm the MGN shows no reach problem yet.
+
+### Phase 3: 3.5 mm mesh + vessels (~4-6 weeks)
+
+- [ ] User decision (physics): `fraction` (recommended: standard 3.5 mm mesh, vessels as a per-tet stiffness;
+      `CollapseResidual` takes `structure_fraction`) or `conforming` (needs `structure_materials` in
+      eurelaps_lung's residual first).
+- [ ] Lift `require_fast`: features v2 with the structure fraction, mirror, residual, prepare with
+      `rules_fraction.json` and the trees. ~3-4 days.
+- [ ] Graphs 20-50x larger: 1-2 graphs per batch, gradient checkpointing, BiStride (raises now) or the phase 2
+      operator. ~3-5 days. Cache and disk 20-50x.
+- [ ] Measure the FEM throughput at 3.5 mm on 5 lungs first (if ~50x slower: ~35 runs/h, 18k runs ~3 weeks);
+      then decide lungs x runs, or multi-fidelity (pretrain at 10 mm, fine-tune on few 3.5 mm runs).
+- [ ] Cohort at 3.5 mm: cache_test generation with the fraction model; the FEM reference runs in lung_collapse
+      (to check). ~1 day.
+
 ## Open decisions (the user's; GNN_PLAN.md M0)
 
 - [ ] Sampling ranges: the q0 box [0.1, 1.5] is provisional (check on the first prepared public lungs).

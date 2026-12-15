@@ -7,7 +7,9 @@
   "seed": 0,
   "data": {
     "source": "cache",
-    "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/*"],
+    "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/spie_aapm_*", "/home/jovyan/Dataset_Lungs/GNN/lungs/nsclc_rg_*",
+              "/home/jovyan/Dataset_Lungs/GNN/lungs/anti_pd1_*"],
+    "_lungs": "the IDC datasets only (2026-12-15: was lungs/*, the same 135 lungs; LUNA16 in the same folder is base_luna16.json's)",
     "exclude": [
       "spie_aapm_CT-Training-BE002_left", "spie_aapm_CT-Training-BE002_right",
       "spie_aapm_LUNGx-CT021_left", "spie_aapm_LUNGx-CT021_right",

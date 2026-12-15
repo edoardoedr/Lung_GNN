@@ -123,6 +123,7 @@ runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv
 | `train/exp2_relobralo.json` | the same with adaptive balancing (ReLoBRaLo) on top of the weights |
 | `train/exp3_phys.json` | physics only: loads drawn on the fly, no FEM for training (`data.source: "loads"`) |
 | `train/exp_mirror.json` | left ↔ right mirror ablation |
+| `train/exp1_luna16.json`, `train/exp2_luna16.json` | experiments 1 and 2 on the IDC + LUNA16 lungs (`train/base_luna16.json`) |
 
 All extend `train/base.json`: FEM runs from the cache `gen_v1`, 500 steps x 16 graphs x 100 epochs (~8 h on the
 server's A100 MIG), validation every 5 epochs. The learning curve on the patients (GNN_PLAN.md 12.3) is
@@ -133,6 +134,12 @@ for k in 10 20 40; do
   python main_train.py --config configs/train/exp1_data.json --set data.split.train_patients=$k run_name=exp1_lc$k
 done                                # + exp1 itself (all the training patients)
 ```
+
+`train/base.json` takes the IDC datasets only (`lungs/spie_aapm_*`, `nsclc_rg_*`, `anti_pd1_*`).
+`train/base_luna16.json` adds `lungs/luna16_*` (runs in the same generation `gen_v1`) and keeps exp1_v1's
+validation patients exactly (`data.split.val_from`: its `split.json`): every LUNA16 patient trains, and
+`val.json` compares the runs with and without LUNA16 on the same frames. Its learning curve goes on with
+`--config configs/train/exp1_luna16.json --set data.split.train_patients=$k run_name=exp1_luna16_lc$k`.
 
 ## Adding a model or a loss
 

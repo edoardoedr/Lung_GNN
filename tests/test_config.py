@@ -81,5 +81,41 @@ def test_optimiser():
         pass
 
 
+def test_split_val_from():
+    """split.val_from: the earlier split's validation lungs exactly, the new dataset's patients all train; a missing
+    validation patient or lung is an error; not with hold_out_dataset."""
+    from eurelaps_gnn.config import SplitConfig
+    from eurelaps_gnn.data.splits import split_lungs
+
+    def lungs(ds, n):
+        return {"%s_p%02d_%s" % (ds, i, s): dict(patient_id="%s_p%02d" % (ds, i), dataset=ds, side=s)
+                for i in range(n) for s in ("left", "right")}
+
+    idc = lungs("idc", 20)
+    _, val0, rec0 = split_lungs(idc, SplitConfig(val_fraction=0.2))
+    assert len(val0) == 8
+    both = dict(idc, **lungs("luna16", 40))
+    train, val, rec = split_lungs(both, SplitConfig(val_fraction=0.2, val_from="old/split.json"), rec0)
+    assert val == val0 and rec["val_from"] == "old/split.json"
+    assert len(train) == len(both) - len(val0) and sum(t.startswith("luna16") for t in train) == 80
+    # without val_from the new patients move the validation set (what val_from is for)
+    assert split_lungs(both, SplitConfig(val_fraction=0.2))[1] != val0
+    # learning curve on top: nested prefixes, same validation
+    t10 = split_lungs(both, SplitConfig(val_fraction=0.2, val_from="x", train_patients=10), rec0)
+    assert t10[1] == val0 and set(t10[0]) <= set(train) and len(t10[0]) == 20
+    for drop in (val0[:2], val0[:1]):                       # a whole validation patient, or one of its lungs
+        try:
+            split_lungs({k: v for k, v in both.items() if k not in drop}, SplitConfig(val_from="x"), rec0)
+            raise AssertionError("missing validation lungs accepted")
+        except ValueError:
+            pass
+    try:
+        SplitConfig(val_from="x", hold_out_dataset="idc")
+        raise AssertionError("val_from with hold_out_dataset accepted")
+    except ValueError:
+        pass
+    return "val %d lungs kept, %d train" % (len(val), len(train))
+
+
 if __name__ == "__main__":
     helpers.run(globals())

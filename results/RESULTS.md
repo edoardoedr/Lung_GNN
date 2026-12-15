@@ -13,8 +13,8 @@ FEM displacement.
   displacement. The collapse % is predicted within about 1 point.
 - **Admissibility term (exp1_adm):** same error as exp1 (2.72 mm). Whether it reduces inverted tets is still open:
   needs the comparison table.
-- **Learning curve:** 10 patients 3.50 mm, 20 patients 2.96 mm (still running when read), all patients 2.72 mm.
-  More patients still help.
+- **Learning curve (final, 14:55):** 10 patients 3.50 mm, 20 → 2.95, 40 → 2.76, all (~51) → 2.72 mm: flattening
+  (−0.04 mm for the last 11 patients).
 - **Hilum distance:** no reach problem. The absolute error grows with distance from the hilum, but the relative
   error falls (0.24 to 0.15). On this evidence, neural operators are not needed to reach far nodes.
 - **Prediction against the real collapsed lungs (HD, CZ):**
@@ -40,14 +40,27 @@ FEM displacement.
 All runs: `mgn_physicsnemo`, hidden 128, 15 blocks, sum aggregation; generation `gen_v1` (inflated turn only);
 split by patient. Validation error from `train_status.py` (best epoch so far when read).
 
-| Run | What | Val error [mm] | Status when read |
-|---|---|---|---|
-| exp1_v1 | data loss only | 2.72 | 2026-12-15 07:47 (2.88 at epoch 36, 12-14 21:21) |
-| exp1_adm_v1 | data + admissibility | 2.72 | 2026-12-15 07:47 (2.90 at epoch 31, 12-14 21:21); best epoch 89 |
-| exp1_lc10 | exp1, 10 training patients | 3.50 (best epoch 49) | finished |
-| exp1_lc20 | exp1, 20 training patients | 2.95 (best epoch 89) | finished |
-| exp1_lc40 | exp1, 40 training patients | – | not read yet |
-| exp2_v1 | data + physics residual | 2.95 | epoch 46/100, 2026-12-15 07:47 |
+2026-12-15 14:55, `train_status.py` (all 100/100 except the mirror):
+
+| Run | What | Val best [mm] (epoch) | p95 best | Last (ep 99) | min / epoch |
+|---|---|---|---|---|---|
+| exp1_v1 | data loss only, all (~51) training patients | 2.72 (89) | 6.6 | 2.72 | 3.6 |
+| exp1_adm_v1 | data + admissibility | 2.72 (89) | 6.8 | 2.73 | 4.1 |
+| exp1_lc10 | exp1, 10 training patients | 3.50 (49) | 8.1 | 3.50 | 2.7 |
+| exp1_lc20 | exp1, 20 training patients | 2.95 (89) | 7.2 | 2.95 | 2.7 |
+| exp1_lc40 | exp1, 40 training patients | 2.76 (84) | 6.8 | 2.77 | 2.7 |
+| exp2_v1 | data + physics residual | 2.80 (94) | **6.3** | 2.81 | 7.7 |
+| exp1_mirror_v1 | exp1 + left-right mirror | 3.65 (4) | 8.0 | running 5/100, ETA 3:44 | 2.4 |
+
+- Learning curve (val, same patients): 10 → 3.50, 20 → 2.95, 40 → 2.76, ~51 → 2.72 mm. The gain per doubling
+  falls (−0.55, then −0.19, then −0.04 for the last 11 patients): flattening around 2.6-2.7 mm with this model and
+  these data. LUNA16 is not expected to lower the val error much; its point is the cohort (domain gap).
+- exp2: mean slightly above exp1 (2.80 vs 2.72), the lowest p95 (6.3); twice the time per epoch (7.7 min).
+- The cohort evaluations of 2026-12-15 used lc40 at epoch 9 and exp2 at epoch 64: redo with the final best
+  checkpoints (v2 below when pasted).
+
+Earlier reads: exp1_v1 2.88 at epoch 36 and exp1_adm_v1 2.90 at epoch 31 (12-14 21:21); exp2_v1 2.95 at epoch 46
+(12-15 07:47).
 
 ## Evaluations
 
@@ -259,6 +272,19 @@ Per lung (exp1_lc40 / FEM loo_on003 ASSD):
 | Extra memory of a forward pass | about 130 MB (1200 nodes), about 170 MB (5000 nodes) |
 | Time of a forward pass, 4 threads | 0.26 s (1200 nodes), 1.0 s (5000 nodes) |
 | Prediction at a target collapse % | 5-10 forward passes (`find_q0`): a few seconds; the FEM takes 7-50 s on the server GPU |
+
+## Generation throughput (server)
+
+| Generation | Throughput | Conditions |
+|---|---|---|
+| gen_v1 (IDC public lungs) | about 1700 runs/h | no training in parallel (user, 2026-12-15) |
+| gen_cohort_v1 (cohort) | 354 runs/h | trainings in parallel; larger lungs; 6 workers |
+
+## Prepare (server)
+
+| Dataset | Test | Result |
+|---|---|---|
+| luna16 (2026-12-15) | 2 patients, `--workers 2` | 4/4 lungs ok in 2:21 (48-86 s per lung; CPU 72 s per lung); 778-927 nodes, rho 119-136, phi 0.113-0.129; fem_setups 21-26 MB per lung |
 
 ## Decisions taken from the results
 

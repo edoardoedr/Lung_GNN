@@ -65,8 +65,16 @@ def build_data(cfg, run_dir, normaliser_state=None):
     if not folders:
         raise ValueError("data.lungs: no prepared lung (a folder with static.npz) matches %s" % d.lungs)
     meta = lung_meta(folders)
-    train, val, split = split_lungs(meta, d.split)
-    (run_dir / "split.json").write_text(json.dumps(split, indent=2))
+    previous = json.loads(cfg.path(d.split.val_from).read_text()) if d.split.val_from is not None else None
+    train, val, split = split_lungs(meta, d.split, previous)
+    f = run_dir / "split.json"
+    if normaliser_state is not None and f.is_file():           # resume: the split must be the one trained on
+        old = json.loads(f.read_text())
+        if (old["train"], old["val"]) != (split["train"], split["val"]):
+            raise ValueError("resume of %s: the split changed (data.lungs now matches other lungs?): train %+d, val %+d "
+                             "lungs against its split.json" % (run_dir, len(split["train"]) - len(old["train"]),
+                                                               len(split["val"]) - len(old["val"])))
+    f.write_text(json.dumps(split, indent=2))
     log.info("lungs: %d (%d patients) -> train %d, val %d", len(folders), len({m["patient_id"] for m in meta.values()}),
              len(train), len(val))
     gen, gen_raw = generation_settings(cfg)
