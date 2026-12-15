@@ -45,11 +45,11 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 /opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_train.py      # the three data sources end to end
 python main_prepare.py --config configs/datasets/<d>.json [more] [--workers N] [--lungs ID ...] [--verbose]   # a line per lung
-python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all]                # a prepare's progress, from another terminal
+python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all] [--dataset NAME]                # a prepare's progress, from another terminal
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
-python scripts/cache_status.py CACHE/GENERATION [--watch S]                   # a generation's runs, throughput, failures
+python scripts/cache_status.py CACHE/GENERATION [--watch S] [--lungs GLOB] [--target N]                   # a generation's runs, throughput, failures
 python scripts/rebase_generation.py CACHE/GENERATION --config configs/generate.json [--apply]   # new sampling: keep the runs drawn identically
 python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume]
 python scripts/run_queue.py QUEUE_FILE                                      # trainings in sequence (configs/queues/*.txt; outcomes in QUEUE.done)

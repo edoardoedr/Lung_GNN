@@ -3,9 +3,10 @@
 how long, the ETA, and the failed lungs with the step, the error and their log (main_prepare.py's progress files
 <lungs>/_prepare/<dataset>/progress.{json,tsv}).
 
-    python scripts/prepare_status.py /home/jovyan/Dataset_Lungs/GNN/lungs [--watch 30] [--all]
+    python scripts/prepare_status.py /home/jovyan/Dataset_Lungs/GNN/lungs [--watch 30] [--all] [--dataset luna16]
 
---watch N: refresh every N s (Ctrl-C to stop); --all: every lung, not only the failed ones.
+--watch N: refresh every N s (Ctrl-C to stop); --all: every lung, not only the failed ones; --dataset NAME: only
+that dataset (the others are earlier prepares, e.g. a re-run of a few lungs: their row is their last run).
 """
 
 import argparse
@@ -28,8 +29,8 @@ def alive(pid):
         return False
 
 
-def report(root, show_all):
-    runs = sorted(root.glob("_prepare/*/progress.json"))
+def report(root, show_all, dataset=None):
+    runs = sorted(root.glob("_prepare/%s/progress.json" % (dataset or "*")))
     if not runs:
         print("no progress files in %s/_prepare (main_prepare.py writes them)" % root)
         return
@@ -71,12 +72,13 @@ def main():
     ap.add_argument("lungs", help="the datasets' output_dir (lungs folder)")
     ap.add_argument("--watch", type=float, default=0, metavar="S")
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--dataset", default=None, help="only this dataset")
     a = ap.parse_args()
     root = Path(a.lungs)
     while True:
         if a.watch:
             print("\033[2J\033[H", end="")
-        report(root, a.all)
+        report(root, a.all, a.dataset)
         if not a.watch:
             return 0
         try:

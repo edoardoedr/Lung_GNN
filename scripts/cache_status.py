@@ -4,11 +4,15 @@ last minutes, per worker), the solve time, the failures by q0 and position, the 
 of the last frame) and the errors. Reads only the index lines (<cache>/<generation>/index/*.jsonl).
 
     python scripts/cache_status.py /home/jovyan/Dataset_Lungs/GNN/cache/probe [--watch 60] [--recent 10]
+        [--lungs 'luna16_*'] [--target 50]
 
---watch S: refresh every S s (Ctrl-C to stop); --recent M: the throughput of the last M minutes.
+--watch S: refresh every S s (Ctrl-C to stop); --recent M: the throughput of the last M minutes; --lungs GLOB:
+only the runs of these lung ids (fnmatch: a new dataset in an old generation, its own throughput); --target N:
+the runs still missing to N per lung (lungs of lungs.json matching --lungs) and the ETA at the recent throughput.
 """
 
 import argparse
+import fnmatch
 import json
 import sys
 import time
@@ -39,13 +43,16 @@ def hms(s):
     return "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60)
 
 
-def report(gen_dir, recent_min):
+def report(gen_dir, recent_min, pattern=None, target=None):
     rows = read_index(gen_dir)
     lungs = json.loads((gen_dir / "lungs.json").read_text()) if (gen_dir / "lungs.json").is_file() else {}
+    if pattern:
+        rows = [r for r in rows if fnmatch.fnmatch(r["lung_id"], pattern)]
+        lungs = {k: v for k, v in lungs.items() if fnmatch.fnmatch(k, pattern)}
     frames = json.loads((gen_dir / "generation.json").read_text()).get("generate", {}).get("frames") \
         if (gen_dir / "generation.json").is_file() else None
     now = time.time()
-    print("%s  (%s)\n" % (gen_dir, time.strftime("%H:%M:%S")))
+    print("%s%s  (%s)\n" % (gen_dir, "  lungs %s" % pattern if pattern else "", time.strftime("%H:%M:%S")))
     if not rows:
         print("no finished run yet")
         return
@@ -62,6 +69,15 @@ def report(gen_dir, recent_min):
     print("throughput: %.0f runs/h overall (%s from the first run), %.0f runs/h in the last %.0f min | last run %s ago"
           % (len(rows) / span_h, hms(t.max() - t.min()), recent.sum() * 60.0 / window_min, window_min,
              hms(now - t.max())))
+    if target:
+        have = Counter(r["lung_id"] for r in rows)
+        ids = set(lungs) | set(have)
+        missing = sum(max(0, target - have[k]) for k in ids)
+        per = np.array([have[k] for k in ids])
+        rate = recent.sum() * 60.0 / window_min
+        print("target %d per lung: %d lungs, runs per lung min/median/max %d/%d/%d, %d runs missing, ETA %s at %.0f "
+              "runs/h" % (target, len(ids), per.min(), np.median(per), per.max(), missing,
+                          hms(missing / rate * 3600) if rate > 0 else "-", rate))
     w = Counter(r["worker"] for r in rows)
     wr = Counter(r["worker"] for r, x in zip(rows, recent) if x)
     print("per worker: " + ", ".join("%s %d (%.0f/h now)" % (k, w[k], wr[k] * 60.0 / window_min) for k in sorted(w)))
@@ -105,6 +121,8 @@ def main():
     ap.add_argument("generation", help="the generation folder: <cache>/<generation>")
     ap.add_argument("--watch", type=float, default=0, metavar="S")
     ap.add_argument("--recent", type=float, default=10, metavar="M")
+    ap.add_argument("--lungs", default=None, metavar="GLOB", help="only these lung ids (fnmatch)")
+    ap.add_argument("--target", type=int, default=None, metavar="N", help="runs per lung wanted: missing, ETA")
     a = ap.parse_args()
     gen_dir = Path(a.generation)
     if not (gen_dir / "index").is_dir():
@@ -113,7 +131,7 @@ def main():
     while True:
         if a.watch:
             print("\033[2J\033[H", end="")
-        report(gen_dir, a.recent)
+        report(gen_dir, a.recent, a.lungs, a.target)
         if not a.watch:
             return 0
         try:
