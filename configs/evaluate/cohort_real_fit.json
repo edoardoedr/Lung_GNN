@@ -1,0 +1,16 @@
+{
+  "_comment": "The surrogates against the REAL collapsed lungs at the FEM's fitted loads (GNN_PLAN.md 12.2, first item): E and q0 of each patient's fit run fitE_on003, no search. The network should land within the FEM fit's error plus its own: the cleanest test of the surrogate on real geometries. Beside: fitE_on003's errors.",
+  "extends": "cohort_fem.json",
+  "against": "real",
+  "name": "cohort_real_fit_v1",
+  "real": {
+    "collapse": null,
+    "from_fit": "fitE_on003",
+    "params": null,
+    "overrides": [],
+    "run_name": null,
+    "fem_runs": [
+      "fitE_on003"
+    ]
+  }
+}

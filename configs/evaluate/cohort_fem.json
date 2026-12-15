@@ -1,0 +1,37 @@
+{
+  "_comment": "The trained surrogates against the FEM on the 16 cohort patients (GNN_PLAN.md 3.2, 12.1: never training data), HD (12, karl*) and CZ (4, patient_*) apart: every frame of their own runs, drawn by the training's law (../generate.json) in the generation gen_cohort_v1, made first with main_generate.py on lungs_test (README stage 4). Server paths. Keys: configs/README.md.",
+  "against": "fem",
+  "runs": [
+    "/home/jovyan/Dataset_Lungs/GNN/runs/exp*"
+  ],
+  "checkpoint": "best",
+  "name": "cohort_fem_v1",
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/eval",
+  "lungs": [
+    "/home/jovyan/Dataset_Lungs/GNN/lungs_test/*"
+  ],
+  "exclude": [],
+  "groups": {
+    "HD": [
+      "cohort_karl*"
+    ],
+    "CZ": [
+      "cohort_patient_*"
+    ]
+  },
+  "cache": {
+    "dir": "/home/jovyan/Dataset_Lungs/GNN/cache",
+    "generation": "gen_cohort_v1",
+    "max_runs_per_lung": null
+  },
+  "generate": "../generate.json",
+  "max_frames": null,
+  "metrics": [
+    "collapse_percent_error",
+    "admissibility"
+  ],
+  "device": null,
+  "threads": null,
+  "batch_graphs": 16,
+  "loader_workers": 4
+}

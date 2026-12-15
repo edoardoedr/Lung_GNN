@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Per-frame errors of a trained model: a CSV with a row per frame, and a summary (the worst frames, by position,
-by q0, by lung).
+"""Per-frame errors of a trained model on its own validation (or training) frames: a CSV with a row per frame,
+and a summary (the worst frames, by position, q0, lung, distance to the hilum). Test lungs: main_evaluate.py.
 
     python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--max-frames N]
                                   [--device D] [--out CSV] [--top K]
@@ -12,7 +12,6 @@ The CSV goes to RUN_DIR/eval/frames_<split>_<checkpoint>.csv unless --out.
 """
 
 import argparse
-import csv
 import json
 import sys
 from pathlib import Path
@@ -27,15 +26,14 @@ from eurelaps_gnn.config import TrainConfig, load  # noqa: E402
 from eurelaps_gnn.data import _loader, generation_settings  # noqa: E402
 from eurelaps_gnn.data import features  # noqa: E402
 from eurelaps_gnn.data.cache import Cache  # noqa: E402
-from eurelaps_gnn.data.dataset import GraphDataset, _run  # noqa: E402
+from eurelaps_gnn.data.dataset import GraphDataset  # noqa: E402
 from eurelaps_gnn.data.samplers import FixedSampler, validation_items  # noqa: E402
 from eurelaps_gnn.data.static import StaticStore, find_lungs  # noqa: E402
+from eurelaps_gnn.evaluation import frames as F  # noqa: E402
 from eurelaps_gnn.models.base import load_model  # noqa: E402
 from eurelaps_gnn.registry import METRICS  # noqa: E402
 from eurelaps_gnn.runner import available_cpus, set_threads  # noqa: E402
 from eurelaps_gnn.training.trainer import DTYPES, resolve_device  # noqa: E402
-
-Q0_BINS = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.5, np.inf]
 
 
 def train_config(run_dir, base):
@@ -59,71 +57,6 @@ def frame_items(cfg, cache, split, which, max_frames, seed):
         idx = np.random.default_rng(seed).choice(len(items), max_frames, replace=False)
         items = [items[i] for i in sorted(idx)]
     return items
-
-
-def evaluate(model, loader, metrics, device, dtype):
-    rows = []
-    with torch.no_grad():
-        for batch in loader:
-            batch = batch.to(device, dtype)
-            U = model(batch)
-            per = {}
-            for name, m in metrics.items():
-                for k, v in m(U, batch).items():
-                    per["%s_%s" % (name, k)] = v
-            for i, (info, Ug, yg, fr) in enumerate(zip(batch.graphs, batch.split(U), batch.split(batch.y),
-                                                      batch.split(batch.free))):
-                d = (Ug - yg).norm(dim=1)[fr]
-                u = yg.norm(dim=1)[fr]
-                meta = info.meta
-                r = _run(meta["run"])
-                k = meta["frame"]
-                row = dict(lung_id=meta["lung_id"], mirrored=int(meta["mirrored"]), seed=meta["seed"], frame=k,
-                           lam=float(r["lam"][k]), status=str(r["status"]), position=str(r["position"]),
-                           turn=info.load.turn, q0=info.load.q0, E_Pa=float(r["E_Pa"]), s_g=info.load.s_g,
-                           volume_ratio=meta["volume_ratio"], J_min_fem=meta["J_min"],
-                           u_mean_fem=float(u.mean()), u_max_fem=float(u.max()),
-                           err_mean=float(d.mean()), err_p95=float(torch.quantile(d.float(), 0.95)),
-                           err_max=float(d.max()),
-                           err_rel=float(d.mean() / u.mean().clamp_min(1e-9)))
-                row.update({k2: float(v[i]) for k2, v in per.items()})
-                row["run"] = meta["run"]
-                rows.append(row)
-    return rows
-
-
-def table(title, groups, key="err_mean"):
-    print("\n%s" % title)
-    print("  %-34s %6s %9s %9s %9s %9s" % ("", "frames", "err mean", "err p95", "err max", "u mean"))
-    for name, rs in groups:
-        if not rs:
-            continue
-        e = np.array([r[key] for r in rs])
-        print("  %-34s %6d %9.2f %9.2f %9.2f %9.2f" % (name, len(rs), e.mean(), np.percentile(e, 95), e.max(),
-                                                        np.mean([r["u_mean_fem"] for r in rs])))
-
-
-def summary(rows, top):
-    e = np.array([r["err_mean"] for r in rows])
-    print("%d frames: per-frame mean error [mm] mean %.2f, p95 %.2f, max %.2f | relative to the mean FEM "
-          "displacement: mean %.2f" % (len(rows), e.mean(), np.percentile(e, 95), e.max(),
-                                       np.mean([r["err_rel"] for r in rows])))
-    print("\nworst %d frames (by mean error):" % top)
-    print("  %-34s %5s %3s %-10s %-10s %5s %7s %5s %5s %8s %8s %8s" % (
-        "lung", "seed", "fr", "position", "turn", "q0", "E_Pa", "V/V0", "Jmin", "err mean", "err max", "u max"))
-    for r in sorted(rows, key=lambda r: -r["err_mean"])[:top]:
-        print("  %-34s %5d %3d %-10s %-10s %5.2f %7.0f %5.2f %5.2f %8.2f %8.2f %8.2f" % (
-            r["lung_id"], r["seed"], r["frame"], r["position"], r["turn"], r["q0"], r["E_Pa"], r["volume_ratio"],
-            r["J_min_fem"], r["err_mean"], r["err_max"], r["u_max_fem"]))
-    by = lambda f: sorted({f(r) for r in rows})
-    table("by position:", [(p, [r for r in rows if r["position"] == p]) for p in by(lambda r: r["position"])])
-    table("by turn:", [(t, [r for r in rows if r["turn"] == t]) for t in by(lambda r: r["turn"])])
-    table("by q0:", [("%.1f-%s" % (a, "%.1f" % b if np.isfinite(b) else "inf"),
-                      [r for r in rows if a <= r["q0"] < b]) for a, b in zip(Q0_BINS[:-1], Q0_BINS[1:])])
-    table("by frame (lam):", [("frame %d" % k, [r for r in rows if r["frame"] == k]) for k in by(lambda r: r["frame"])])
-    lungs = sorted(by(lambda r: r["lung_id"]),
-                   key=lambda l: -np.mean([r["err_mean"] for r in rows if r["lung_id"] == l]))
-    table("by lung (worst first):", [(l, [r for r in rows if r["lung_id"] == l]) for l in lungs])
 
 
 def main(argv=None):
@@ -165,15 +98,11 @@ def main(argv=None):
     store = StaticStore(folders)
     metrics = {m: METRICS.build(m if isinstance(m, dict) else {"type": m}, store=store, device=device, dtype=dtype)
                for m in cfg.validate.metrics if (m if isinstance(m, str) else m.get("type")) != "nodal_error"}
-    rows = evaluate(model, loader, metrics, device, dtype)
+    bins = F.NodeBins()
+    rows = F.evaluate(model, loader, metrics, store, device, dtype, bins)
 
-    out = a.out or run_dir / "eval" / ("frames_%s_%s.csv" % (a.split, ck.stem))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w", newline="") as f:
-        w = csv.DictWriter(f, list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
-    summary(rows, a.top)
+    out = F.write_csv(rows, a.out or run_dir / "eval" / ("frames_%s_%s.csv" % (a.split, ck.stem)))
+    F.summary(rows, a.top, bins=bins.rows())
     print("\nper-frame table: %s" % out)
     return 0
 

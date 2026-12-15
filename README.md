@@ -66,8 +66,38 @@ python main_train.py --config configs/train/exp1_data.json --resume
 python scripts/run_queue.py configs/queues/night_a.txt      # trainings one after the other (a line each; editable while it runs)
 python scripts/train_status.py /home/jovyan/Dataset_Lungs/GNN/runs [--watch 300]   # state, epochs, ETA, val errors of every run
 python scripts/eval_frames.py /home/jovyan/Dataset_Lungs/GNN/runs/<run_name> [--checkpoint best|last] [--split val|train]
-                                    # a row per frame (eval/frames_<split>_<checkpoint>.csv), worst frames, by position / q0 / lung
+                                    # a row per frame (eval/frames_<split>_<checkpoint>.csv), worst frames, by position / q0 /
+                                    # lung / distance to the hilum
+
+# 4. test on lungs never trained on (the cohort: HD and CZ apart), every network, two ways:
+#    against the FEM: every frame of the test lungs' own runs (made first, the training's law)
+python main_generate.py --config configs/generate.json --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs_test/*' \
+    --cache /home/jovyan/Dataset_Lungs/GNN/cache --generation gen_cohort_v1 --target 20 --workers 4 --device cuda
+python main_evaluate.py --config configs/evaluate/cohort_fem.json [--set runs='["/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1"]']
+#    against the real collapsed lungs: each patient predicted (main_predict's way) and compared with its real lung,
+#    the FEM's own runs of the patient (loo_on003, fitE_on003) beside; no cache needed
+python main_evaluate.py --config configs/evaluate/cohort_real.json        # prediction: real collapse %, E of loo_on003
+python main_evaluate.py --config configs/evaluate/cohort_real_fit.json    # at the FEM fit's E and q0 (fitE_on003)
+                                    # per run eval/<name>/{frames.csv | real.csv, summary.json}; a comparison of the runs
+
+# 5. predict (eurelaps_lung's main_predict.py with the network in place of the FEM; same arguments and outputs)
+python scripts/export_model.py /home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1 [--check-lung <a prepared lung folder>]
+                                    # -> runs/exp1_v1/export/exp1_v1_best.pt: plain torch + training ranges (3D Slicer)
+python main_predict.py --gnn runs/exp1_v1/export/exp1_v1_best.pt --config <patient>.json --collapse 40 [--frames 30]
+python main_predict.py --gnn <model> --config <patient>.json --p0 300 --E 1300 [--set 'physics.gravity=...']
 ```
+
+### Prediction
+
+`main_predict.py` is lung_collapse's prediction with the network as the forward model: `eurelaps_lung.predict.configure`
+resolves the physics exactly as for the FEM (E from the collapse % by the rule, or p0 / E given; the CT values and
+the compression limit; gravity and positions through `--set physics.gravity=...`), the geometry steps run when the
+patient has no setup, and a collapse % is reached by `eurelaps_lung.fem.forward.find_q0` with a forward pass per step.
+The outputs are the FEM's (`<output_dir>/runs/<run>/surface.vtp`, `state.npz`, `summary.json`, `sequence/` with the
+Slicer loader; structures carried by the predicted displacement); `summary.json` adds `surrogate` (model, passes,
+time) and `outside_training` (load outside the training ranges: the network extrapolates there). It only
+predicts: how good the prediction is (against the FEM or against the real lungs) is `main_evaluate.py`'s. The mesh is made at the training lungs' size (`fem_setup.mesh_size_mm`, from the model's ranges). The model
+file of `scripts/export_model.py` needs torch only (PhysicsNeMo's MeshGraphNet converted to `mgn_torch`).
 
 Every stage writes its folder with `config_used_<stage>.json`, `versions.json` and `logs/`. A training run goes to
 `<output_dir>/<run_name>/` (both in the config; `--set run_name=...` for a variant), reading the FEM runs from
@@ -76,7 +106,8 @@ a `run_name` already used is refused unless `--resume`:
 
 ```
 runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv  data_seen.jsonl
-                  logs/{train.log, generator_*.log}  checkpoints/{last,best}.pt  eval/ (scripts/eval_frames.py)
+                  logs/{train.log, generator_*.log}  checkpoints/{last,best}.pt
+                  eval/ (scripts/eval_frames.py; eval/<name>/ main_evaluate.py)  export/ (scripts/export_model.py)
 ```
 
 ## Experiments

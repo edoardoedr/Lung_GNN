@@ -5,8 +5,8 @@ import json
 import helpers
 from helpers import ROOT, TMP
 
-from eurelaps_gnn.config import (DatasetConfig, GenerateConfig, SamplingConfig, TrainConfig, apply_overrides,
-                                 build, load, read_json)
+from eurelaps_gnn.config import (DatasetConfig, EvaluateConfig, GenerateConfig, SamplingConfig, TrainConfig,
+                                 apply_overrides, build, load, read_json)
 
 
 def _raises(fn, text):
@@ -44,8 +44,10 @@ def test_shipped_configs():
     n = 0
     for f in sorted((ROOT / "configs").rglob("*.json")):
         rel = f.relative_to(ROOT / "configs").parts
-        cls = DatasetConfig if rel[0] == "datasets" else TrainConfig if rel[0] == "train" else GenerateConfig
+        cls = dict(datasets=DatasetConfig, train=TrainConfig, evaluate=EvaluateConfig).get(rel[0], GenerateConfig)
         cfg, raw, base = load(cls, f)
+        if cls is EvaluateConfig:
+            build(GenerateConfig, read_json(cfg.path(cfg.generate)), "generate")
         if cls is TrainConfig:
             from eurelaps_gnn.registry import LOSSES, MODELS
             MODELS.params(cfg.model)

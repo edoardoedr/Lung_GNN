@@ -35,13 +35,22 @@ def load_static(folder):
     folder = Path(folder)
     with np.load(folder / "static.npz") as d:
         a = {k: d[k] for k in d.files}
-    info = json.loads(str(a.pop("info")))
-    t = lambda k, dt=torch.float32: torch.as_tensor(a[k]).to(dt)
-    i64 = torch.int64
     versions = {}
     rep = folder / "prepare_report.json"
     if rep.is_file():
         versions = json.loads(rep.read_text()).get("versions", {})
+    return static_from_arrays(a, folder, versions)
+
+
+def static_from_arrays(arrays, folder, versions=None):
+    """LungStatic from the arrays of static.npz (prepare/static.build_static: a file, or built in memory by the
+    prediction, inference/)."""
+    a = dict(arrays)
+    info = json.loads(str(a.pop("info")))
+    folder = Path(folder)
+    versions = versions or {}
+    t = lambda k, dt=torch.float32: torch.as_tensor(np.asarray(a[k])).to(dt)
+    i64 = torch.int64
     return LungStatic(
         lung_id=info["lung_id"], folder=folder, pos=t("pos"), edge_index=t("edge_index", i64),
         node_type=t("node_type", i64), tets=t("tets", i64), faces=t("faces", i64), tris=t("tris", i64),

@@ -363,6 +363,71 @@ class TrainConfig:
 
 
 @dataclass
+class RealConfig:
+    """against "real": each test lung with a real collapsed lung (inputs.collapsed) is predicted as main_predict.py
+    does and compared with it (eurelaps_lung's target errors: ASSD, mean, p95; GNN_PLAN.md 12.2)."""
+    collapse: typing.Any = "target"     # "target" (the real lung's collapse %), a %, or null (with from_fit: its q0)
+    params: str | None = None           # E rule file (main_calibrate.py); null: eurelaps_lung's rules.json
+    from_fit: str | None = None         # E (and q0 with collapse null) of the lung's fit run output_dir/runs/<from_fit>
+    overrides: list = field(default_factory=list)  # eurelaps_lung --set items (e.g. physics.gravity)
+    run_name: str | None = None         # the predictions: output_dir/runs/<run_name> (null: gnn_<name>_<run>)
+    fem_runs: list = field(default_factory=list)   # FEM runs already there (output_dir/runs/<r>/summary.json): their
+                                                   # errors against the real lung beside the network's (no solve)
+
+    def __post_init__(self):
+        if not (self.collapse is None or self.collapse == "target" or isinstance(self.collapse, (int, float))):
+            raise ValueError("real.collapse: \"target\", a percentage or null")
+        if self.params is not None and self.from_fit is not None:
+            raise ValueError("real: params or from_fit, not both")
+        if self.collapse is None and self.from_fit is None:
+            raise ValueError("real.collapse null needs real.from_fit (its q0)")
+
+
+@dataclass
+class EvaluateConfig:
+    """main_evaluate.py: trained surrogates on lungs never trained on, e.g. the HD and CZ cohort. against "fem": the
+    FEM frames of their runs (drawn by the training's law in a cache generation of their own; GNN_PLAN.md 12.1);
+    against "real": their real collapsed lungs (RealConfig; 12.2)."""
+    against: str = "fem"                           # fem | real
+    real: RealConfig = field(default_factory=RealConfig)
+    runs: list = field(default_factory=list)       # training run folders (globs): each its checkpoint, features
+    checkpoint: str = "best"                       # best | last
+    name: str = "test"                             # results: <run>/eval/<name>/ and <output_dir>/<name>/
+    output_dir: str | None = None                  # the comparison of the runs (null: no comparison files)
+    lungs: list = field(default_factory=list)      # globs of prepared test lungs
+    exclude: list = field(default_factory=list)    # lung ids
+    groups: dict = field(default_factory=dict)     # group -> lung-id globs (fnmatch): tables per group
+    cache: CacheConfig = field(default_factory=CacheConfig)   # dir, generation; max_runs_per_lung: first k seeds
+    generate: str = "../generate.json"             # the settings of that generation (relative to this file)
+    max_frames: int | None = None                  # null: every frame
+    metrics: list = field(default_factory=lambda: ["collapse_percent_error", "admissibility"])
+    device: str | None = None                      # null: cuda > mps > cpu
+    threads: int | None = None                     # null: available CPUs / 4
+    batch_graphs: int = 16
+    loader_workers: int = 4
+    allow_training_patients: bool = False          # a test lung of a run's training patient is an error
+    seed: int = 0                                  # the max_frames subset
+    base_dir: Path = field(default=None, init=False, compare=False)
+
+    def path(self, p):
+        return resolve(self.base_dir, p)
+
+    def __post_init__(self):
+        if self.against not in ("fem", "real"):
+            raise ValueError("against: fem | real")
+        if self.checkpoint not in ("best", "last"):
+            raise ValueError("checkpoint: best | last")
+        if not self.name or "/" in self.name:
+            raise ValueError("name: a plain folder name")
+        if isinstance(self.groups, dict):
+            self.groups = {g: v for g, v in self.groups.items() if not g.startswith("_")}
+        if not isinstance(self.groups, dict) or not all(isinstance(v, list) for v in self.groups.values()):
+            raise ValueError("groups: {group: [lung-id globs]}")
+        if self.threads is not None and self.threads < 1:
+            raise ValueError("threads: >= 1 or null")
+
+
+@dataclass
 class LungSource:
     """One group of lungs to prepare from eurelaps_lung configs (kind "eurelaps_configs")."""
     configs: list = field(default_factory=list)    # globs of eurelaps_lung JSON configs

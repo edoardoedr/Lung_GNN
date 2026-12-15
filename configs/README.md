@@ -100,6 +100,40 @@ to the number of active terms, are logged as `train/lambda/<term>`, and are save
 | `relobralo` | alpha 0.95, rho_mean 0.99, temperature 1, eps 1e-8 | λ = α[ρ λ_prev + (1−ρ) bal(t, 0)] + (1−α) bal(t, t−1), bal(t, t') = m softmax(L(t) / (T L(t'))), ρ ~ Bernoulli(rho_mean); paper: 0.999, 0.999, 0.1 |
 | `softadapt` | beta 1, smoothing 0, eps 1e-8 | λ = m softmax(β L(t) / L(t−1)); smoothing > 0 compares moving averages (batch noise) |
 
+## evaluate/*.json (EvaluateConfig): main_evaluate.py
+
+Trained runs on test lungs, e.g. the 16 cohort patients, HD and CZ apart. `against: "fem"` (`evaluate/cohort_fem.json`,
+GNN_PLAN.md 12.1): every frame of the test lungs' own runs, made first by `main_generate.py` into a generation of
+their own with the training's law (README, stage 4). `against: "real"` (`cohort_real.json`, `cohort_real_fit.json`;
+12.2): each test lung with a real collapsed lung predicted as `main_predict.py` does (into its
+`output_dir/runs/<real.run_name>/`, with its existing setup: never rebuilt) and compared with it (ASSD, mean, p95);
+the FEM runs already in the patient's folder (`real.fem_runs`) beside, no FEM solve.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `against` | fem | fem \| real |
+| `real.collapse` | "target" | "target" (the real lung's collapse %: q0 searched by the network), a %, or null (q0 of `real.from_fit`) |
+| `real.from_fit` | null | E (ν, density; q0 with collapse null) of the patient's run `output_dir/runs/<from_fit>`: `loo_on003` = the FEM's leave-one-out E (the fair prediction: rules.json was fitted on all 16), `fitE_on003` = its fit |
+| `real.params` | null | an E rule file instead (null and no from_fit: eurelaps_lung's rules.json) |
+| `real.overrides` | [] | eurelaps_lung `--set` items (e.g. `physics.gravity`) |
+| `real.run_name` | null | the predictions' run folder name (null: `gnn_<name>_<run>`) |
+| `real.fem_runs` | [] | FEM runs of the patient whose errors are listed beside the network's (e.g. loo_on003, fitE_on003) |
+| `runs` | [] | training run folders (globs; those with `checkpoints/`), each evaluated with its own features |
+| `checkpoint` | best | best \| last |
+| `name` | test | results in `<run>/eval/<name>/` (frames.csv, summary.json) |
+| `output_dir` | null | the comparison of the runs in `<output_dir>/<name>/comparison.{csv,json}` (null: console only) |
+| `lungs`, `exclude` | [], [] | globs of prepared test lungs; lung ids left out |
+| `groups` | {} | `{group: [lung-id globs]}` (fnmatch): tables and comparison per group (cohort: HD `cohort_karl*`, CZ `cohort_patient_*`) |
+| `cache.dir`, `cache.generation` | cache, gen_v1 | against fem: the test lungs' generation |
+| `cache.max_runs_per_lung`, `cache.until` | null | only the first k runs of each lung / those finished before a time |
+| `generate` | ../generate.json | the settings of that generation (checked against its generation.json) |
+| `max_frames` | null | a random subset (`seed`) of the frames; null: all |
+| `metrics` | [collapse_percent_error, admissibility] | per-frame metrics besides the nodal error (`physics_residual` too, slower) |
+| `device`, `threads` | null, null | null: cuda > mps > cpu; CPUs / 4 |
+| `batch_graphs`, `loader_workers` | 16, 4 | |
+| `allow_training_patients` | false | a test lung of a run's training patient (its split.json) is an error |
+| `seed` | 0 | the `max_frames` subset |
+
 ## datasets/*.json (DatasetConfig)
 
 | Key | Default | Meaning |

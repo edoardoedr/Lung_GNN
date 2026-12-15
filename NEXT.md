@@ -73,9 +73,18 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       reports (side, phi, sign check time).
 - [ ] Server: throughput of the generator on the GPU (runs/h per worker, alone and beside a training), failures by
       region of the parameter space (M2).
-- [ ] `main_evaluate.py` (GNN_PLAN.md 12: surrogate vs FEM and pipeline vs reality apart, leave-one-out rules,
-      learning curves on patients, per dataset, mirror ablation), `main_infer.py` (collapse % / p0 → U with the GNN
-      q0 search), `main_inverse.py` (section 11).
+- [x] 2026-12-15: `main_predict.py` (eurelaps_lung's prediction with the network: same arguments and outputs, q0
+      by find_q0 with forward passes; prediction only), `scripts/export_model.py` (plain-torch model file with the
+      training ranges, for 3D Slicer), `main_evaluate.py` against the FEM (`cohort_fem.json`: HD / CZ groups,
+      error by distance to the hilum) or against the real collapsed lungs (`cohort_real.json`: E of loo_on003, q0
+      by the network; `cohort_real_fit.json`: the fitE_on003 loads; the FEM runs' errors beside). lung_collapse:
+      `predict.configure` / `finish` split from `predict.run`.
+- [ ] Server: prepare the cohort (`main_prepare.py --config configs/datasets/cohort_v3.json`), its runs
+      (`main_generate.py ... --generation gen_cohort_v1 --target 20`), `main_evaluate.py` with the three
+      cohort configs, `export_model.py --check-lung` (the conversion against PhysicsNeMo itself).
+- [ ] 3D Slicer: the extension's option to call `eurelaps_gnn.inference.predict.run` with a model file.
+- [ ] Prediction vs reality with leave-one-out rules (GNN_PLAN.md 12.2: `--params` per patient), `main_inverse.py`
+      (section 11), learning curves per dataset, mirror ablation tables.
 - [ ] `physics_energy` loss (uniform q only), neural operators (GINO, Transolver, DeepONet: section 7.4),
       BiStride hierarchy per lung.
 - [ ] Exp 2: fixed ramp vs ReLoBRaLo vs SoftAdapt (`exp2_data_phys.json`, `exp2_relobralo.json`); GradNorm only

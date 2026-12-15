@@ -52,6 +52,10 @@ python main_train.py --config configs/train/<exp>.json [--set k=v ...] [--resume
 python scripts/run_queue.py QUEUE_FILE                                      # trainings in sequence (configs/queues/*.txt; outcomes in QUEUE.done)
 python scripts/train_status.py RUNS_DIR [--watch S]                          # every training: state, epochs, ETA, val errors
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
+python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}.json [--set k=v ...]   # runs vs FEM / vs the real lungs
+python scripts/export_model.py RUN_DIR [--check-lung LUNG_DIR]               # model file: plain torch + training ranges
+python main_predict.py --gnn MODEL --config PATIENT.json --collapse 40|target | --p0 300 [--frames N]   # prediction only
+/opt/miniconda3/envs/lungfem/bin/python tests/test_inference.py   # conversion, static in memory, predict end to end, evaluate
 ```
 
 Real-lung test fixtures (`tests/helpers.py`): karl04 of `../lung_collapse/results/FEM_v3/karl04` prepared as
@@ -78,6 +82,8 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `losses/` | `data_mse`, `physics_residual`, `admissibility`; `CompositeLoss` (weights with schedules, optional balancer); `balance.py` (`BALANCERS`: `relobralo`, `softadapt`) |
 | `metrics/` | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (per graph) |
 | `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
+| `inference/` | `surrogate.Surrogate` (run folder / checkpoint / model file; `static_of`: the static graph in memory; `check`: training ranges), `predict.run` (eurelaps_lung's prediction with the network), `export.py` (model file, PhysicsNeMo → mgn_torch) |
+| `evaluation/` | `frames.py` (per-frame rows, hilum-distance bins, tables: eval_frames and main_evaluate), `run.py` (main_evaluate, against fem), `real.py` (against the real collapsed lungs) |
 
 ## Implementation notes
 
@@ -162,6 +168,23 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   at epoch + 1 (vortex_shedding_mgn re-runs the saved epoch). Not taken (yet): AMP / GradScaler (the physics
   loss wants float32; possible for exp1 only), DDP (one GPU), `pin_memory` (Batch has no `pin_memory()`),
   `torch.compile`.
+- **Prediction** (`inference/predict.py`, `main_predict.py`): `eurelaps_lung.predict.configure` (split from its `run`,
+  2026-12-15: the physics of a prediction without the collapse step) gives the config; the network replaces only
+  the solve: `find_q0` (eurelaps_lung) with a forward pass as `solve`, `write_run` / `make_sequence` with
+  `SurrogateCore` (the FEM core's interface; `solve(lam q_run)` = the network at lam). The features' load is
+  checked against `LoadModel.forward_level` on every prediction. `fem_setup.mesh_size_mm` is forced to the training
+  lungs' size (the model's ranges): eurelaps_lung rebuilds a setup of another size, and the cohort configs ask 3.5
+  mm while their campaign-v3 setups (and the training) are 10 mm. 2026-12-15: a test linked karl04's `fem/` into a
+  temporary output_dir and that rebuild overwrote `results/FEM_v3/karl04/fem/setup` (restored: fem_setup with the
+  v3 settings, identical to static.npz of the fixtures). Never link a setup into a run folder: copy it. The
+  evaluation predicts with `rebuild=False` (`setup_change`: an error instead of a new setup in someone's data).
+  `main_predict` only predicts (user, 2026-12-15): the comparisons, with the FEM or with the real lungs, are
+  `main_evaluate`'s.
+- **PhysicsNeMo → plain torch** (`inference/export.py`): MeshGraphNet 2.3.0 has the layout of mgn_torch (MLP
+  `model.{0,2,4}` Linear + `5` LayerNorm, decoder without norm, `processor_layers` = edge, node, edge, ...); its node
+  MLP takes [aggregated, node] (mgn_torch [node, aggregated]): the first weight's column halves are swapped.
+  Tested against PhysicsNeMo's forward written out in `tests/test_inference.py` (4e-7); `--check-lung` compares
+  with the real PhysicsNeMo model on the server.
 - **mgn_physicsnemo** is written against PhysicsNeMo 2.3.0 (source read 2026-12-12): same constructor arguments;
   `forward` takes a PyG `Data` only (DGL gone) and needs torch_scatter; messages go `edge_index[0] → [1]`, as in
   mgn_torch. Runs on the server (2026-12-14: `env/check_env.py` 0.48 s / step and 16.4 GB for 16 graphs x 1200

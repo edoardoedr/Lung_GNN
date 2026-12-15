@@ -1,0 +1,17 @@
+{
+  "_comment": "The trained surrogates against the REAL collapsed lungs of the cohort (GNN_PLAN.md 12.2), as a prediction: each patient's collapse % (collapse target), E of the FEM's leave-one-out run loo_on003 (the E rule fitted without that patient: the rules.json default was fitted on all 16), q0 searched by the network. Beside: the errors of loo_on003 itself (the FEM predicting the same way). Predictions in each patient's output_dir/runs/gnn_<name>_<run>/ (the lung's own setup, never rebuilt). No cache needed.",
+  "extends": "cohort_fem.json",
+  "against": "real",
+  "name": "cohort_real_v1",
+  "real": {
+    "collapse": "target",
+    "from_fit": "loo_on003",
+    "params": null,
+    "overrides": [],
+    "run_name": null,
+    "fem_runs": [
+      "loo_on003",
+      "fitE_on003"
+    ]
+  }
+}
