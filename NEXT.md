@@ -80,8 +80,9 @@ Status and to-do of the GNN surrogate. The milestones are those of `GNN_PLAN.md`
       by the network; `cohort_real_fit.json`: the fitE_on003 loads; the FEM runs' errors beside). lung_collapse:
       `predict.configure` / `finish` split from `predict.run`.
 - [ ] Server: prepare the cohort (`main_prepare.py --config configs/datasets/cohort_v3.json`), its runs
-      (`main_generate.py ... --generation gen_cohort_v1 --target 20`), `main_evaluate.py` with the three
-      cohort configs, `export_model.py --check-lung` (the conversion against PhysicsNeMo itself).
+      (`main_generate.py ... --cache GNN/cache_test --generation gen_cohort_v1 --target 20`: a cache folder of their
+      own), `main_evaluate.py` with the three cohort configs and `val.json` (every run on its own validation
+      patients, one table), `export_model.py --check-lung` (the conversion against PhysicsNeMo itself).
 - [ ] 3D Slicer: the extension's option to call `eurelaps_gnn.inference.predict.run` with a model file.
 - [ ] Prediction vs reality with leave-one-out rules (GNN_PLAN.md 12.2: `--params` per patient), `main_inverse.py`
       (section 11), learning curves per dataset, mirror ablation tables.

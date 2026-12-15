@@ -72,12 +72,14 @@ python scripts/eval_frames.py /home/jovyan/Dataset_Lungs/GNN/runs/<run_name> [--
 # 4. test on lungs never trained on (the cohort: HD and CZ apart), every network, two ways:
 #    against the FEM: every frame of the test lungs' own runs (made first, the training's law)
 python main_generate.py --config configs/generate.json --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs_test/*' \
-    --cache /home/jovyan/Dataset_Lungs/GNN/cache --generation gen_cohort_v1 --target 20 --workers 4 --device cuda
+    --cache /home/jovyan/Dataset_Lungs/GNN/cache_test --generation gen_cohort_v1 --target 20 --workers 4 --device cuda
 python main_evaluate.py --config configs/evaluate/cohort_fem.json [--set runs='["/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1"]']
 #    against the real collapsed lungs: each patient predicted (main_predict's way) and compared with its real lung,
 #    the FEM's own runs of the patient (loo_on003, fitE_on003) beside; no cache needed
 python main_evaluate.py --config configs/evaluate/cohort_real.json        # prediction: real collapse %, E of loo_on003
 python main_evaluate.py --config configs/evaluate/cohort_real_fit.json    # at the FEM fit's E and q0 (fitE_on003)
+#    on each run's own validation patients (split.json; its lungs and cache): one table of every run, per dataset
+python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]
                                     # per run eval/<name>/{frames.csv | real.csv, summary.json}; a comparison of the runs
 
 # 5. predict (eurelaps_lung's main_predict.py with the network in place of the FEM; same arguments and outputs)

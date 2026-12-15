@@ -387,8 +387,10 @@ class RealConfig:
 class EvaluateConfig:
     """main_evaluate.py: trained surrogates on lungs never trained on, e.g. the HD and CZ cohort. against "fem": the
     FEM frames of their runs (drawn by the training's law in a cache generation of their own; GNN_PLAN.md 12.1);
-    against "real": their real collapsed lungs (RealConfig; 12.2)."""
-    against: str = "fem"                           # fem | real
+    against "real": their real collapsed lungs (RealConfig; 12.2); against "split": each run on its own split's FEM
+    frames (split: val = its held-out patients; lungs and cache are the run's own, `lungs` / `cache` unused)."""
+    against: str = "fem"                           # fem | real | split
+    split: str = "val"                             # against split: val | train
     real: RealConfig = field(default_factory=RealConfig)
     runs: list = field(default_factory=list)       # training run folders (globs): each its checkpoint, features
     checkpoint: str = "best"                       # best | last
@@ -413,8 +415,10 @@ class EvaluateConfig:
         return resolve(self.base_dir, p)
 
     def __post_init__(self):
-        if self.against not in ("fem", "real"):
-            raise ValueError("against: fem | real")
+        if self.against not in ("fem", "real", "split"):
+            raise ValueError("against: fem | real | split")
+        if self.split not in ("val", "train"):
+            raise ValueError("split: val | train")
         if self.checkpoint not in ("best", "last"):
             raise ValueError("checkpoint: best | last")
         if not self.name or "/" in self.name:

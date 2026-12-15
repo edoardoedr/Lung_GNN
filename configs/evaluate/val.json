@@ -1,0 +1,21 @@
+{
+  "_comment": "Every training run on its OWN validation frames (split.json: the held-out patients, every frame of their seeds 0..val_runs_per_lung-1; its lungs, cache and generation from config_used_train.json), one comparison table, per dataset. Runs with the same split share the same frames (column 'frame set'): exp1, exp2 and the learning curves do. These patients chose the best checkpoint: a validation error, not a test error (the cohort is the test). split: train (with max_frames, e.g. 5000) for the gap to the training error. Server paths. Keys: configs/README.md.",
+  "against": "split",
+  "split": "val",
+  "runs": [
+    "/home/jovyan/Dataset_Lungs/GNN/runs/exp*"
+  ],
+  "checkpoint": "best",
+  "name": "val_v1",
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/eval",
+  "groups": {},
+  "max_frames": null,
+  "metrics": [
+    "collapse_percent_error",
+    "admissibility"
+  ],
+  "device": null,
+  "threads": null,
+  "batch_graphs": 16,
+  "loader_workers": 4
+}

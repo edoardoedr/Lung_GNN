@@ -162,6 +162,30 @@ def test_evaluate():
     return "%d frames, mean %.2f mm, %d hilum bins" % (s["frames"], o["err_mean"], len(s["hilum_distance"]))
 
 
+def test_evaluate_split():
+    """main_evaluate against "split": the run on its own validation frames (its lungs, cache, generation), the
+    same frames as scripts/eval_frames.py; then split train."""
+    helpers.need_case()
+    from eurelaps_gnn.config import EvaluateConfig, load
+    from eurelaps_gnn.evaluation.run import run
+    from eurelaps_gnn.evaluation.split import split_frames, train_config
+    run_dir = _trained_run()
+    raw = dict(against="split", runs=[str(run_dir)], name="val_fixture", output_dir=str(TMP / "eval"),
+               device="cpu", loader_workers=0, batch_graphs=4)
+    cfg, _, _ = load(EvaluateConfig, raw, base_dir=TMP)
+    s = run(cfg)[run_dir.name]
+    split = json.loads((run_dir / "split.json").read_text())
+    _, _, _, items, ids = split_frames(train_config(run_dir), run_dir, "val")
+    assert ids == split["val"] and s["frames"] == len(items) > 0 and s["split_lungs"] == len(ids), s
+    assert not s["training_lungs_evaluated"] and "-" not in s["groups"], s["groups"]     # no groups: per dataset
+    assert (run_dir / "eval/val_fixture/frames.csv").is_file() and (TMP / "eval/val_fixture/comparison.csv").is_file()
+    cfg.split, cfg.name, cfg.max_frames = "train", "train_fixture", 5
+    t = run(cfg)[run_dir.name]
+    assert t["frames"] == 5 and t["frames_signature"] != s["frames_signature"], t
+    return "val %d frames (%d lungs) %.2f mm, train %.2f mm" % (s["frames"], len(ids), s["overall"]["err_mean"],
+                                                                 t["overall"]["err_mean"])
+
+
 def _patient(out):
     """test_a's eurelaps_lung config writing into `out`: karl04's setup copied (a prediction may rebuild it: never
     through a link into the case, 2026-12-15), its input surfaces, CT values and hilum linked (read only)."""

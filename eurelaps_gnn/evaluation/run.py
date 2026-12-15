@@ -1,5 +1,5 @@
 """main_evaluate.py: several trained runs against the FEM frames of test lungs (GNN_PLAN.md 12.1); against the
-real collapsed lungs: real.py.
+real collapsed lungs: real.py; on the frames of each run's own split (its validation patients): split.py.
 
 Per run, in <run>/eval/<name>/: frames.csv (a row per frame: errors, load, metrics, group), summary.json (overall,
 per group, per lung, by position, by q0, by distance to the hilum); with output_dir, <output_dir>/<name>/
@@ -74,14 +74,16 @@ def check_unseen(run_dir, store, lungs, allow):
     return seen
 
 
-def evaluate_run(cfg, run_dir, cache, folders, items, gen, device):
-    """One run: frames.csv, summary.json in <run>/eval/<name>/; returns (rows, summary)."""
+def evaluate_run(cfg, run_dir, cache, folders, items, gen, device, check=True, extra=None):
+    """One run: frames.csv, summary.json in <run>/eval/<name>/; returns (rows, summary, bins). check: the lungs
+    must not be the run's training patients; extra: more summary keys."""
     ck = run_dir / "checkpoints" / ("%s.pt" % cfg.checkpoint)
     state = torch.load(ck, map_location="cpu", weights_only=False)
     model = load_model(state).to(device, torch.float32).eval()
     spec = FeatureSpec.from_dict(state["model"]["spec"])
     store = StaticStore(folders)
-    seen = check_unseen(run_dir, store, list(folders), cfg.allow_training_patients)
+    lung_ids = sorted({Path(it[1]).parent.name for it in items})
+    seen = check_unseen(run_dir, store, lung_ids, cfg.allow_training_patients) if check else []
     ds = GraphDataset(folders, spec, gen)
     loader = _loader(ds, FixedSampler(items), cfg.batch_graphs, cfg.loader_workers, spec.id)
     metrics = {}
@@ -95,15 +97,18 @@ def evaluate_run(cfg, run_dir, cache, folders, items, gen, device):
     rows = F.evaluate(model, loader, metrics, store, device, torch.float32, bins)
     for r in rows:
         r["group"] = F.group_of(r["lung_id"], cfg.groups)
+        if r["group"] == "-" and not cfg.groups:
+            r["group"] = r["dataset"]                            # no groups: one per dataset
     out = run_dir / "eval" / cfg.name
     F.write_csv(rows, out / "frames.csv")
     by = lambda key: {v: F.stats([r for r in rows if r[key] == v]) for v in sorted({r[key] for r in rows})}
     summary = dict(run=str(run_dir), checkpoint=str(ck), epoch=state.get("epoch"), model=state["model"]["type"],
-                   generation=str(cache.dir), lungs=len(folders), frames=len(rows), training_lungs_evaluated=seen,
+                   generation=str(cache.dir), lungs=len(lung_ids), frames=len(rows), training_lungs_evaluated=seen,
                    seconds=round(time.time() - t0, 1), overall=F.stats(rows), groups=by("group"),
                    positions=by("position"), lungs_detail=by("lung_id"), hilum_distance=bins.rows(),
                    q0={"%.1f-%s" % (a, b): F.stats([r for r in rows if a <= r["q0"] < b])
-                       for a, b in zip(F.Q0_BINS[:-1], F.Q0_BINS[1:]) if any(a <= r["q0"] < b for r in rows)})
+                       for a, b in zip(F.Q0_BINS[:-1], F.Q0_BINS[1:]) if any(a <= r["q0"] < b for r in rows)},
+                   **(extra or {}))
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=str))
     return rows, summary, bins
 
@@ -113,6 +118,8 @@ def run(cfg, top=15):
     if cfg.against == "real":
         from .real import run_real
         return run_real(cfg, top)
+    if cfg.against == "split":
+        return run_split(cfg, top)
     device = resolve_device(cfg.device)
     folders = find_lungs(cfg.lungs, cfg.base_dir, cfg.exclude)
     if not folders:
@@ -144,6 +151,40 @@ def run(cfg, top=15):
     return results
 
 
+def run_split(cfg, top=15):
+    """against "split": each run on the frames of its own split cfg.split (val | train), its own lungs and
+    generation; the comparison says which runs share the same frames (signature)."""
+    from .split import signature, split_frames, train_config
+    device = resolve_device(cfg.device)
+    results = {}
+    for run_dir in run_folders(cfg):
+        if not (run_dir / "split.json").is_file():
+            log.warning("%s: no split.json, skipped", run_dir)
+            continue
+        log.info("=== %s ===", run_dir.name)
+        tcfg = train_config(run_dir)
+        folders, cache, gen, items, ids = split_frames(tcfg, run_dir, cfg.split, cfg.max_frames, cfg.seed)
+        if not items:
+            log.warning("%s: no %s frame in %s, skipped", run_dir.name, cfg.split, cache.dir)
+            continue
+        sig = signature(items)
+        rows, s, bins = evaluate_run(cfg, run_dir, cache, folders, items, gen, device, check=cfg.split == "val",
+                                     extra=dict(split=cfg.split, split_lungs=len(ids), frames_signature=sig))
+        print("\n=================== %s (epoch %s, %s): %s, %d lungs, %d frames [%s] ===================" % (
+            run_dir.name, s["epoch"], s["model"], cfg.split, len(ids), len(items), sig))
+        F.summary(rows, top, cfg.groups or None, bins.rows())
+        print("\nwritten: %s" % (run_dir / "eval" / cfg.name))
+        results[run_dir.name] = s
+    if not results:
+        raise ValueError("no run evaluated (runs: %s)" % cfg.runs)
+    sigs = {s["frames_signature"] for s in results.values()}
+    if len(sigs) > 1:
+        log.warning("the runs were evaluated on %d different frame sets (other splits or generations): compare "
+                    "within the same signature", len(sigs))
+    comparison(cfg, results)
+    return results
+
+
 COLUMNS = (("err_mean", "err mean"), ("err_p95", "err p95"), ("err_max", "err max"), ("err_rel", "rel"),
            ("collapse_percent_error_abs_mean", "coll.% abs"), ("admissibility_tets_inverted_mean", "inverted"),
            ("admissibility_tets_below_phi_mean", "<phi"), ("frames_with_inverted_tets", "fr.inv"))
@@ -155,11 +196,14 @@ def comparison(cfg, results):
     for name, s in results.items():
         for g, st in [("all", s["overall"])] + sorted(s["groups"].items()):
             rows.append(dict(run=name, group=g, frames=st.get("frames"), lungs=st.get("lungs"),
-                             **{k: st.get(k) for k, _ in COLUMNS}))
+                             frames_signature=s.get("frames_signature"), **{k: st.get(k) for k, _ in COLUMNS}))
     print("\n=================== comparison (%s) ===================" % cfg.name)
-    print("  %-22s %-6s %6s " % ("run", "group", "frames") + " ".join("%10s" % h for _, h in COLUMNS))
+    sig = any(r["frames_signature"] for r in rows)
+    print("  %-22s %-10s %6s " % ("run", "group", "frames") + ("%-11s" % "frame set" if sig else "")
+          + " ".join("%10s" % h for _, h in COLUMNS))
     for r in rows:
-        print("  %-22s %-6s %6s " % (r["run"], r["group"], r["frames"]) + " ".join(
+        print("  %-22s %-10s %6s " % (r["run"], r["group"][:10], r["frames"])
+              + ("%-11s" % r["frames_signature"] if sig else "") + " ".join(
             "%10s" % ("-" if r[k] is None else ("%d" % r[k] if isinstance(r[k], int) else "%.2f" % r[k]))
             for k, _ in COLUMNS))
     if cfg.output_dir:

@@ -107,11 +107,18 @@ GNN_PLAN.md 12.1): every frame of the test lungs' own runs, made first by `main_
 their own with the training's law (README, stage 4). `against: "real"` (`cohort_real.json`, `cohort_real_fit.json`;
 12.2): each test lung with a real collapsed lung predicted as `main_predict.py` does (into its
 `output_dir/runs/<real.run_name>/`, with its existing setup: never rebuilt) and compared with it (ASSD, mean, p95);
-the FEM runs already in the patient's folder (`real.fem_runs`) beside, no FEM solve.
+the FEM runs already in the patient's folder (`real.fem_runs`) beside, no FEM solve. `against: "split"`
+(`evaluate/val.json`): each run on the frames of its own split (`split.json`; its lungs, cache and generation from
+`config_used_train.json`: `lungs` and `cache` unused): `val`, the held-out patients (they chose the best checkpoint:
+a validation error, not a test error), or `train`; the comparison gives each run's frame set (runs with the same
+split share it). The test lungs' runs go to a cache folder of their own (`cache_test`), never beside the training
+generations: a training reads only its `data.cache.generation` and its `data.lungs`, the separate folder makes it
+impossible to point one at them.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `against` | fem | fem \| real |
+| `against` | fem | fem \| real \| split |
+| `split` | val | against split: val \| train (with `max_frames`) |
 | `real.collapse` | "target" | "target" (the real lung's collapse %: q0 searched by the network), a %, or null (q0 of `real.from_fit`) |
 | `real.from_fit` | null | E (ν, density; q0 with collapse null) of the patient's run `output_dir/runs/<from_fit>`: `loo_on003` = the FEM's leave-one-out E (the fair prediction: rules.json was fitted on all 16), `fitE_on003` = its fit |
 | `real.params` | null | an E rule file instead (null and no from_fit: eurelaps_lung's rules.json) |
@@ -124,7 +131,7 @@ the FEM runs already in the patient's folder (`real.fem_runs`) beside, no FEM so
 | `output_dir` | null | the comparison of the runs in `<output_dir>/<name>/comparison.{csv,json}` (null: console only) |
 | `lungs`, `exclude` | [], [] | globs of prepared test lungs; lung ids left out |
 | `groups` | {} | `{group: [lung-id globs]}` (fnmatch): tables and comparison per group (cohort: HD `cohort_karl*`, CZ `cohort_patient_*`) |
-| `cache.dir`, `cache.generation` | cache, gen_v1 | against fem: the test lungs' generation |
+| `cache.dir`, `cache.generation` | cache, gen_v1 | against fem: the test lungs' generation (cohort: `cache_test/gen_cohort_v1`) |
 | `cache.max_runs_per_lung`, `cache.until` | null | only the first k runs of each lung / those finished before a time |
 | `generate` | ../generate.json | the settings of that generation (checked against its generation.json) |
 | `max_frames` | null | a random subset (`seed`) of the frames; null: all |
