@@ -179,8 +179,7 @@ def run(config, surrogate, collapse=None, p0=None, E=None, frames=None, run_name
     an exported model file). rebuild=False: the lung's existing setup only (an error instead of eurelaps_lung
     rebuilding a missing or mismatching one: the evaluation on lungs whose setup is someone else's data).
     Only the prediction: the comparisons are main_evaluate.py's. Returns the summary."""
-    from eurelaps_lung import predict as fem_predict
-
+    fem_predict = require_eurelaps_lung()
     if kw.get("model") not in (None, "fast"):
         raise ValueError("the surrogate is of eurelaps_lung's fast model only")
     kw.pop("model", None)
@@ -194,6 +193,19 @@ def run(config, surrogate, collapse=None, p0=None, E=None, frames=None, run_name
                                      log_name=log_name, **kw)
     forward(cfg, sur)
     return fem_predict.finish(cfg, how)
+
+
+def require_eurelaps_lung():
+    """eurelaps_lung.predict, with configure / finish (split from its run 2026-12-15): an older eurelaps_lung is
+    an error here, once, not one per lung."""
+    from eurelaps_lung import predict as fem_predict
+    missing = [f for f in ("configure", "finish", "mesh_mismatch") if not hasattr(fem_predict, f)]
+    if missing:
+        import eurelaps_lung
+        raise ImportError("eurelaps_lung %s (%s) has no predict.%s: update lung_collapse (predict.configure / "
+                          "finish, 2026-12-15) and reinstall it in this environment"
+                          % (getattr(eurelaps_lung, "__version__", "?"), eurelaps_lung.__file__, ", ".join(missing)))
+    return fem_predict
 
 
 def setup_change(config, overrides, base_dir=None):
