@@ -57,6 +57,7 @@ python scripts/train_status.py RUNS_DIR [--watch S]                          # e
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}.json [--set k=v ...]   # runs vs FEM / vs the real lungs
 python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]       # every run on its own split
+python scripts/collect_results.py --eval EVAL_DIR --runs RUNS_DIR --names N [N ...] --out FILE.csv   # every result in one CSV (for RESULTS.md)
 python scripts/export_model.py RUN_DIR [--check-lung LUNG_DIR]               # model file: plain torch + training ranges
 python main_predict.py --gnn MODEL --config PATIENT.json --collapse 40|target | --p0 300 [--frames N]   # prediction only
 /opt/miniconda3/envs/lungfem/bin/python tests/test_inference.py   # conversion, static in memory, predict end to end, evaluate

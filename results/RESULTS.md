@@ -11,6 +11,9 @@ FEM displacement.
 
 - **Data-only MeshGraphNet:** about **2.7 mm** mean error on the validation patients, 21 % of the mean
   displacement. The collapse % is predicted within about 1 point.
+- **Mirror augmentation (exp1_mirror_v1):** best on val, 2.50 mm (p95 5.6) against 2.72 (6.6). Cohort and
+  per-side check pending.
+- **Physics only (exp3, running):** about 11.7 mm on val: far from the data-trained runs.
 - **Admissibility term (exp1_adm):** same error as exp1 (2.72 mm). Whether it reduces inverted tets is still open:
   needs the comparison table.
 - **Learning curve (final, 14:55):** 10 patients 3.50 mm, 20 → 2.95, 40 → 2.76, all (~51) → 2.72 mm: flattening
@@ -40,7 +43,7 @@ FEM displacement.
 All runs: `mgn_physicsnemo`, hidden 128, 15 blocks, sum aggregation; generation `gen_v1` (inflated turn only);
 split by patient. Validation error from `train_status.py` (best epoch so far when read).
 
-2026-12-15 14:55, `train_status.py` (all 100/100 except the mirror):
+2026-12-15 14:55 and 21:44, `train_status.py`:
 
 | Run | What | Val best [mm] (epoch) | p95 best | Last (ep 99) | min / epoch |
 |---|---|---|---|---|---|
@@ -50,11 +53,16 @@ split by patient. Validation error from `train_status.py` (best epoch so far whe
 | exp1_lc20 | exp1, 20 training patients | 2.95 (89) | 7.2 | 2.95 | 2.7 |
 | exp1_lc40 | exp1, 40 training patients | 2.76 (84) | 6.8 | 2.77 | 2.7 |
 | exp2_v1 | data + physics residual | 2.80 (94) | **6.3** | 2.81 | 7.7 |
-| exp1_mirror_v1 | exp1 + left-right mirror | 3.65 (4) | 8.0 | running 5/100, ETA 3:44 | 2.4 |
+| exp1_mirror_v1 | exp1 + left-right mirror (21:44) | **2.50 (89)** | **5.6** | 2.52 | 2.4 |
+| exp3_v1 | physics only (residual + admissibility, no FEM data) (21:44) | 11.74 (49) | 30.1 | running 59/100 (11.89 at 54), ETA 3:46 | 5.5 |
 
 - Learning curve (val, same patients): 10 → 3.50, 20 → 2.95, 40 → 2.76, ~51 → 2.72 mm. The gain per doubling
   falls (−0.55, then −0.19, then −0.04 for the last 11 patients): flattening around 2.6-2.7 mm with this model and
   these data. LUNA16 is not expected to lower the val error much; its point is the cohort (domain gap).
+- Mirror (21:44): the best on val, 2.50 mm against 2.72 (−8 %), p95 5.6 against 6.6. Against the prior
+  (GNN_PLAN.md 3.3: off by default, anatomically a hypothesis): to confirm on the cohort and per side before it
+  goes into base.json.
+- exp3 (physics only): 11.7 mm at epoch 49, about 4x exp1: the FEM data carry most of the accuracy.
 - exp2: mean slightly above exp1 (2.80 vs 2.72), the lowest p95 (6.3); twice the time per epoch (7.7 min).
 - The cohort evaluations of 2026-12-15 used lc40 at epoch 9 and exp2 at epoch 64: redo with the final best
   checkpoints (v2 below when pasted).
@@ -145,6 +153,9 @@ exp1_adm_v1 89, exp1_lc10 49, exp1_lc20 89, **exp1_lc40 9** (unfinished), **exp2
   on val, is the second best on the cohort.
 - **Physics loss (exp2):** best on the cohort and by far the most admissible (inverted tets ÷4-5, tets below φ
   ÷3).
+- **Mirror augmentation (exp1_mirror_v1):** best on val, 2.50 mm (p95 5.6) against 2.72 (6.6). Cohort and
+  per-side check pending.
+- **Physics only (exp3, running):** about 11.7 mm on val: far from the data-trained runs.
 - **Admissibility term (exp1_adm):** halves the inverted tets against exp1_v1, on both val and cohort, at the same
   error.
 
