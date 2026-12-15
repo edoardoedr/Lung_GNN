@@ -5,6 +5,7 @@
   "data": {
     "lungs": ["/home/jovyan/Dataset_Lungs/GNN/lungs/spie_aapm_*", "/home/jovyan/Dataset_Lungs/GNN/lungs/nsclc_rg_*",
               "/home/jovyan/Dataset_Lungs/GNN/lungs/anti_pd1_*", "/home/jovyan/Dataset_Lungs/GNN/lungs/luna16_*"],
-    "split": {"val_from": "/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1/split.json"}
+    "split": {"val_from": "/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1/split.json"},
+    "augment": {"mirror": true, "_comment": "on: exp1_mirror_v1 best on val (2.50 vs 2.72 mm, both sides) and on the cohort against the FEM (5.04 vs 5.79), results/RESULTS.md v2"}
   }
 }

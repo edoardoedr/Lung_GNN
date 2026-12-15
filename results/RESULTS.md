@@ -7,36 +7,29 @@ the top of each section. The numbers are copied from the server outputs (`train_
 Error = per-frame mean nodal error [mm] against the FEM, on free nodes. "rel" = that error divided by the mean
 FEM displacement.
 
-## Current picture (2026-12-15, afternoon)
+## Current picture (2026-12-15, night: evaluations v2, final checkpoints)
 
-- **Data-only MeshGraphNet:** about **2.7 mm** mean error on the validation patients, 21 % of the mean
-  displacement. The collapse % is predicted within about 1 point.
-- **Mirror augmentation (exp1_mirror_v1):** best on val, 2.50 mm (p95 5.6) against 2.72 (6.6). Cohort and
-  per-side check pending.
-- **Physics only (exp3, running):** about 11.7 mm on val: far from the data-trained runs.
-- **Admissibility term (exp1_adm):** same error as exp1 (2.72 mm). Whether it reduces inverted tets is still open:
-  needs the comparison table.
-- **Learning curve (final, 14:55):** 10 patients 3.50 mm, 20 → 2.95, 40 → 2.76, all (~51) → 2.72 mm: flattening
-  (−0.04 mm for the last 11 patients).
-- **Hilum distance:** no reach problem. The absolute error grows with distance from the hilum, but the relative
-  error falls (0.24 to 0.15). On this evidence, neural operators are not needed to reach far nodes.
-- **Prediction against the real collapsed lungs (HD, CZ):**
-  - At the real collapse %, the networks reach a mean ASSD of **7.9-8.4 mm** (15 lungs).
-  - The FEM, predicting the same way (leave-one-out E), reaches **7.97 mm**. The no-deformation baseline is
-    13.46 mm.
-  - So the surrogate predicts the real lung as well as the FEM does, in about a second instead of minutes.
-  - **Best:** exp1_lc40 (7.90 mm) and exp2_v1 (8.03 mm). The spread between networks (≤ 0.5 mm) is mostly one lung,
-    karl08.
-- **Out of the training range:** patient_2 (CZ, 86 % real collapse, volume ratio 0.137) cannot be reached by any
-  network: they saturate around a ratio of 0.16-0.18. That is a volume ratio below the training data's (FEM
-  p5 about 0.16).
-- **Surrogate against FEM on the cohort geometries:** 5.1-6.0 mm, about twice the validation error (2.7 mm):
-  a domain gap between the public training lungs and the clinical cohort.
-- **Physics loss:** exp2 is the best on the cohort (5.06 mm) and the most admissible. The model that is best on
-  val (exp1_v1) is not the best on new geometries.
-- **lc40:** evaluated at epoch 9 of an unfinished training (val 3.84), yet second on the cohort (5.11). Together
-  with lc20 (epoch 89) at 5.19 against exp1_v1 (epoch 89) at 5.79, the differences come mostly from karl08, karl17
-  and karl10: unstable predictions on a few out-of-distribution lungs, not a clear "fewer patients is better".
+- **Best models: exp1_mirror_v1 and exp2_v1**, by different strengths.
+  - Mirror: best on val (2.50 mm) and on the cohort against the FEM (5.04 mm); better than exp1 on 14/18 val
+    lungs and 13/16 cohort lungs, on both sides (val left 2.47 → 2.22, right 2.96 → 2.79). The anatomical doubt
+    (GNN_PLAN.md 3.3) does not show in the data.
+  - exp2 (data + physics): cohort 5.07 mm (better than exp1 on 15/16 lungs), and by far the most admissible
+    (inverted tets per frame 0.20 against 1.33 for the mirror, tets below φ 60 against 214). The mirror is the
+    least admissible on the cohort.
+- **Validation (val_v2, 1800 frames, same for all):** mirror 2.50, exp1 2.72, adm 2.72, lc40 2.76, exp2 2.80,
+  lc20 2.95, lc10 3.50 mm. Learning curve flattening (−0.04 mm for the last 11 patients).
+- **Surrogate against FEM on the cohort (cohort_fem_v2):** 5.0-6.0 mm, about twice val: the domain gap stays.
+  Data-only runs vary most on karl08 (8.0-11.6 mm), karl02, karl17.
+- **Against the real collapsed lungs, at the real collapse % (cohort_real_v2, 15 lungs):** every network within
+  0.5 mm of the FEM (loo_on003 7.97 mm; baseline 13.46). exp2 +0.09 mm [−0.47, +0.65], lc40 +0.12, mirror +0.15:
+  no network distinguishable from the FEM. The surrogate can replace the FEM for the surface prediction.
+- **With the fitted loads (cohort_real_fit_v2, 16 lungs):** the networks are 0.6-1.2 mm worse than the FEM
+  fitE_on003 (7.28 mm); exp2 +0.64 [−0.16, +1.45] and lc40 +0.74 the only ones whose interval includes 0.
+  The inverse use (fitted parameters) is where the GNN still loses.
+- **patient_2 (86 % collapse):** only the mirror reaches the collapse % (85.9 %), with ASSD 16.0 mm against the
+  FEM's 9.9: reached, but a poor shape. The others saturate at volume ratio 0.165-0.195.
+- **Physics only (exp3):** 11.7 mm on val at epoch 59: not a path on its own.
+- **Next:** LUNA16 (phase 1) with the mirror on; exp2's physics term to keep the admissibility.
 
 ## Training runs
 
@@ -72,7 +65,75 @@ Earlier reads: exp1_v1 2.88 at epoch 36 and exp1_adm_v1 2.90 at epoch 31 (12-14 
 
 ## Evaluations
 
+### v2: all finished runs at their best checkpoint (2026-12-15 night, `results_v2.csv`)
+
+`scripts/collect_results.py` on val_v2, cohort_fem_v2, cohort_real_v2, cohort_real_fit_v2 (7 runs; exp3 later).
+
+Validation patients (val_v2, 1800 frames, signature e8881fa945):
+
+| Run | all | nsclc_rg | spie_aapm | p95 | rel | coll. % err | inverted tets / frame | tets < φ | frames with inverted |
+|---|---|---|---|---|---|---|---|---|---|
+| exp1_mirror_v1 | **2.50** | 2.63 | 2.44 | **5.60** | 0.197 | 0.78 | 0.37 | 113.3 | 173 |
+| exp1_v1 | 2.72 | 2.94 | 2.60 | 6.64 | 0.212 | 0.70 | 0.68 | 106.7 | 210 |
+| exp1_adm_v1 | 2.72 | 2.96 | 2.60 | 6.81 | 0.212 | 0.82 | 0.29 | 33.0 | 79 |
+| exp1_lc40 | 2.76 | 3.10 | 2.59 | 6.75 | 0.216 | 0.77 | 0.56 | 102.8 | 213 |
+| exp2_v1 | 2.80 | 2.99 | 2.70 | 6.32 | 0.220 | 1.25 | **0.19** | **7.5** | **47** |
+| exp1_lc20 | 2.95 | 3.25 | 2.80 | 7.22 | 0.227 | 0.77 | 0.37 | 106.4 | 181 |
+| exp1_lc10 | 3.50 | 4.04 | 3.23 | 8.10 | 0.285 | 1.11 | 0.67 | 102.1 | 221 |
+
+Per side (mean of the 9 lungs per side): exp1 left 2.47 / right 2.96; mirror 2.22 / 2.79; exp2 2.54 / 3.06.
+Paired per lung against exp1_v1: mirror −0.21 mm (better on 14/18), exp2 +0.08 (5/18), lc40 +0.04 (7/18),
+adm 0.00 (10/18), lc20 +0.24 (4/18).
+
+Cohort against the FEM (cohort_fem_v2, 3187 frames, 16 lungs):
+
+| Run | all | CZ | HD | p95 | rel | coll. % err | inverted tets / frame | tets < φ | frames with inverted |
+|---|---|---|---|---|---|---|---|---|---|
+| exp1_mirror_v1 | **5.04** | 5.34 | 4.94 | 12.44 | 0.313 | 2.00 | 1.33 | 214.5 | 372 |
+| exp2_v1 | 5.07 | 5.42 | 4.95 | 12.35 | 0.314 | 2.52 | **0.20** | **59.6** | **142** |
+| exp1_lc20 | 5.19 | 5.45 | 5.11 | 11.93 | 0.318 | 1.80 | 0.89 | 129.5 | 332 |
+| exp1_lc40 | 5.47 | 5.46 | 5.47 | 12.65 | 0.344 | 2.01 | 0.99 | 171.1 | 354 |
+| exp1_adm_v1 | 5.66 | 5.82 | 5.61 | 13.71 | 0.356 | 2.18 | 0.45 | 84.8 | 218 |
+| exp1_v1 | 5.79 | 5.88 | 5.76 | 14.12 | 0.362 | 1.99 | 1.09 | 162.1 | 401 |
+| exp1_lc10 | 5.95 | 6.01 | 5.94 | 14.26 | 0.383 | 2.56 | 1.03 | 94.5 | 454 |
+
+Paired per lung against exp1_v1: mirror −0.75 mm (13/16 better), exp2 −0.72 (15/16), lc20 −0.59 (9/16),
+lc40 −0.32 (8/16), adm −0.13 (9/16). Per lung [mm] (exp1 / mirror / exp2 / lc40): karl08 11.6 / 8.9 / 8.0 / 8.8,
+karl02 6.8 / 5.1 / 5.4 / 7.1, patient_2 9.5 / 8.0 / 8.4 / 8.9, karl19 6.7 / 7.4 / 6.9 / 7.2 (the mirror worse),
+karl17 6.7 / 6.1 / 6.0 / 4.8.
+
+Cohort against the real lungs, real collapse %, loo_on003 E (cohort_real_v2; 15 lungs common to all runs:
+patient_2 reached only by the mirror). FEM loo_on003 7.97 mm, baseline 13.46. GNN − FEM per lung, mean
+[95 % CI, t with 14 df], lungs where the GNN is better:
+
+| Run | ASSD [mm] | GNN − FEM | better | HD only |
+|---|---|---|---|---|
+| exp2_v1 | 8.06 | +0.09 [−0.47, +0.65] | 8/15 | +0.09 |
+| exp1_lc40 | 8.09 | +0.12 [−0.35, +0.59] | 8/15 | +0.13 |
+| exp1_mirror_v1 | 8.12 | +0.15 [−0.27, +0.58] | 6/15 | +0.12 |
+| exp1_lc20 | 8.12 | +0.15 [−0.35, +0.65] | 5/15 | +0.11 |
+| exp1_lc10 | 8.24 | +0.27 [−0.17, +0.71] | 3/15 | +0.18 |
+| exp1_adm_v1 | 8.37 | +0.40 [−0.23, +1.03] | 3/15 | +0.39 |
+| exp1_v1 | 8.40 | +0.44 [−0.29, +1.16] | 5/15 | +0.44 |
+
+patient_2 with the mirror: collapse 85.9 % (real 86.3 %), ASSD 16.0 mm against loo_on003 9.93 (outside the
+training range: flagged).
+
+With the fitted loads (cohort_real_fit_v2, 16 lungs; FEM fitE_on003 7.28 mm, baseline 15.25):
+
+| Run | ASSD [mm] | GNN − FEM | better | HD only |
+|---|---|---|---|---|
+| exp2_v1 | 7.92 | +0.64 [−0.16, +1.45] | 6/16 | +0.40 |
+| exp1_mirror_v1 | 7.97 | +0.70 [+0.10, +1.30] | 3/16 | +0.53 |
+| exp1_lc40 | 8.01 | +0.74 [−0.38, +1.86] | 7/16 | +0.32 |
+| exp1_adm_v1 | 8.23 | +0.95 [+0.07, +1.84] | 3/16 | +0.65 |
+| exp1_lc20 | 8.27 | +1.00 [+0.03, +1.97] | 3/16 | +0.63 |
+| exp1_v1 | 8.30 | +1.02 [+0.07, +1.98] | 3/16 | +0.72 |
+| exp1_lc10 | 8.46 | +1.19 [+0.03, +2.35] | 3/16 | +0.68 |
+
 ### Validation patients (`configs/evaluate/val.json`, name val_v1)
+
+v1 (2026-12-15 afternoon): lc40 at epoch 9, exp2 at epoch 64; superseded by v2 above.
 
 The validation patients also chose the best checkpoint, so this is a validation error, not a test error.
 

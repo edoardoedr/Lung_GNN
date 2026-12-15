@@ -59,9 +59,12 @@ asked for neural operators after 3.5 mm; proposed here before it (same data as p
 
 ### Phase 0: close the 10 mm campaign (~2-3 days, no code)
 
-- [ ] exp1_lc40, exp2_v1 to the end (running); exp1_mirror_v1 (queue B).
-- [ ] exp3 physics only (`exp3_phys.json`, not queued yet): the PINO reference for phase 2.
-- [ ] `val.json`, `cohort_fem.json`, `cohort_real{,_fit}.json` on every run; results in `results/RESULTS.md`.
+- [x] exp1_lc40, exp2_v1, exp1_mirror_v1 finished (val 2.76, 2.80, 2.50 mm: the mirror best).
+- [ ] exp3_v1 physics only (running, ~11.7 mm at epoch 49): the PINO reference for phase 2.
+- Decided (user, 2026-12-15): no further mirror experiments (per-side training, exp2 + mirror); exp3 is not
+  going well enough to build on: on to phase 1.
+- [x] `val.json`, `cohort_fem.json`, `cohort_real{,_fit}.json` (name *_v2) on the 7 finished runs (2026-12-15 evening), exp3 apart; `scripts/collect_results.py` → `results_v2.csv` → `results/RESULTS.md`.
+- [x] Mirror in `base_luna16.json`: on (holds on the cohort, 5.04 vs 5.79 mm, and on both sides: results v2).
 - Optional, postponed to phase 1: exp2 with ReLoBRaLo, λ_phys sweep (0.01, 1).
 - Rejected (user): exp1 with another seed; a training "closer to the cohort" (more clinical lungs / mirror).
 
