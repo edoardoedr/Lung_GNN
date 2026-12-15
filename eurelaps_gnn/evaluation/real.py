@@ -100,7 +100,7 @@ def print_rows(name, rows, fem_runs):
     f = lambda v, p="%.2f": "-" if v is None else p % v
     head = "  %-28s %-4s %6s %6s %6s %8s %8s %8s %8s" % ("lung", "grp", "real %", "pred %", "q0", "ASSD", "mean",
                                                           "p95", "no def.")
-    head += "".join(" %16s" % ("%s ASSD" % r) for r in fem_runs)
+    head += "".join(" %16s %6s" % ("%s ASSD" % r, "FEM %") for r in fem_runs)
     print("\n=================== %s against the real collapsed lungs ===================" % name)
     print(head)
     for r in rows:
@@ -110,7 +110,8 @@ def print_rows(name, rows, fem_runs):
         print("  %-28s %-4s %6s %6s %6s %8s %8s %8s %8s" % (
             r["lung_id"], r["group"], f(r.get("real_collapse_percent"), "%.1f"), f(r.get("collapse_percent"), "%.1f"),
             f(r.get("q0"), "%.3f"), f(r.get("assd_mm")), f(r.get("mean_err_mm")), f(r.get("p95_err_mm")),
-            f(r.get("baseline_assd_mm"))) + "".join(" %16s" % f(r.get("%s_assd_mm" % fr)) for fr in fem_runs))
+            f(r.get("baseline_assd_mm"))) + "".join(" %16s %6s" % (f(r.get("%s_assd_mm" % fr)), f(r.get("%s_collapse_percent" % fr), "%.1f"))
+                                         for fr in fem_runs))
 
 
 def run_real(cfg, top=15):

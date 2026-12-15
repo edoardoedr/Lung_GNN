@@ -1,0 +1,9 @@
+{
+  "_comment": "LUNA16 (440 patients, 2026-12-15): TotalSegmentator lobes and trees as .vtk per patient (vtk_surfaces_Luna16/<patient>/), CT in raw_data; two lungs per patient, the lung = union of its lobes, as the IDC datasets (idc_base.json: new-patient template, mesh 10 mm, v3 rule, emphysema no). TO CHECK on the server before the first prepare: the CT path pattern ({patient} = the surface folder name) and the lobe file names (the defaults of surfaces.lobes). Server paths. Keys: configs/README.md",
+  "extends": "idc_base.json",
+  "name": "luna16",
+  "surfaces": {
+    "root": "/home/jovyan/Dataset_Lungs/Luna16_dataset/vtk_surfaces_Luna16",
+    "ct": "/home/jovyan/Dataset_Lungs/Luna16_dataset/raw_data/{patient}.nii.gz"
+  }
+}

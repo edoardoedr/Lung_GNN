@@ -7,6 +7,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | [README.md](README.md) | principle, install, stages, experiments, how to add a model / loss |
 | [configs/README.md](configs/README.md) | every config key with meaning and default |
 | [NEXT.md](NEXT.md) | status, open decisions, to-do |
+| [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated) |
 | `GNN_PLAN.md` in `../lung_collapse` | the plan: data, generator, features, models, losses, evaluation protocol, milestones (section numbers quoted in the code) |
 | this file | how to work here, environments, architecture, implementation notes |
 
@@ -14,6 +15,8 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 
 - The user writes in Italian: answer in Italian. Code, comments, docstrings, configs and docs in English.
 - **No commits unless asked.** The user commits themself.
+- Results the user pastes (train_status, main_evaluate, cache_status, ...) go into `results/RESULTS.md` (dated,
+  newest first, the numbers as printed; the current picture at the top kept up to date).
 - **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
 - The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity
   functions, the physics losses its `CollapseResidual`. A physics change goes there (with its tests), and the
