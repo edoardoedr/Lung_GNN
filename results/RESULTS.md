@@ -383,6 +383,26 @@ LUNA16 generation into gen_v1, `cache_status --lungs 'luna16_*' --target 50` (20
 |---|---|---|
 | luna16 (2026-12-15) | 2 patients, `--workers 2` | 4/4 lungs ok in 2:21 (48-86 s per lung; CPU 72 s per lung); 778-927 nodes, rho 119-136, phi 0.113-0.129; fem_setups 21-26 MB per lung |
 
+### QC of the LUNA16 lungs (`qc_lungs.py`, `qc_luna16.csv`, 2026-12-16)
+
+880 lungs of 445 patients (10 patients with one side only). Flags: none 695, small 65, laa 25, density 9,
+density + small 20, density + laa 66.
+
+- volume p5/50/95 1306/2329/3767 mL (min 552, max 5161); rho 93/149/262 kg/m3 (63-538); LAA950 0.04/4.8/50.3 %
+  (max 83.7: 91 lungs above 40 %, emphysema much more frequent than in IDC); nodes 660/840/1083 (521-1703).
+- Expiration-like / dense and small (the IDC rule: rho > 300 and < 1500 mL): 20 lungs, 15 patients; 11 both
+  sides, 4 one side only (154677..., 259123..., 897684..., 935683...: the other side normal, a unilateral
+  disease rather than expiration). `154677..._right` (7 generation failures) is one of them.
+- `212346..._right` (26/26 runs failed): QC normal (768 nodes, rho 207, 1786 mL); the cause is not in the QC.
+- `104780906...` and `264090899...`: identical lungs on both sides (nodes, tets, volume, rho): the same CT under
+  two series UIDs.
+- 21 lungs closed at 3 mm (merge.json rejected), merge ratio 0.996-1.005; 24 lungs with 3-9 components.
+- Dense but not small, kept: `211956..._right` (rho 346, 1922 mL; left side normal), `943403..._right` (385,
+  1718; excluded with its patient).
+
+Excluded in `train/base_luna16.json` (33 lungs): the 15 patients by the IDC rule, whole (30 lungs), the failing
+lung, the duplicate `264090899...` (both sides). laa and small alone are kept, as on IDC.
+
 ## Decisions taken from the results
 
 - **2026-12-15 (question: can the GNN replace the FEM on the clinical data?):** for the surface of the collapsed lung

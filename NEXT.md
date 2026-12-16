@@ -35,8 +35,8 @@ results and the decisions they led to are in [results/RESULTS.md](results/RESULT
 
 - [ ] LUNA16 (started 2026-12-15 22:50, `GNN/luna16_chain.log`): prepare of the ~890 lungs (6 workers, ~1h40), then
       after exp3 the generation into `gen_v1`, `--target 50`. 2026-12-16 08:32: 880 lungs, 26 runs each, 3294 runs/h,
-      ETA ~15:00. `luna16_...212346425055214308006918165305_right` fails every run: exclude it. Then `qc_lungs.py` (phi 0.11-0.13 on the
-      first lungs, below IDC's 0.185 and the cohort's 0.228; expiration-like CTs as on IDC).
+      ETA ~15:00. QC done (RESULTS.md): 33 lungs excluded in `base_luna16.json` (15 dense / small patients,
+      the lung whose runs all fail, a duplicate CT). Left: the end of the generation, then phase 1.
 
 ## Phase 1: training on IDC + LUNA16 together (60 + ~440 patients)
 
