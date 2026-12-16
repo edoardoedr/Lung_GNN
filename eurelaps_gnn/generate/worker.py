@@ -35,8 +35,8 @@ class LungSolver:
         self.folder = Path(folder)
         self.info = json.loads((self.folder / "prepare_report.json").read_text())
         self.base = list(gen.lung_overrides) + list(extra_overrides) + ["solver.max_solve_s=%r" % gen.max_solve_s]
-        from ..data.static import require_fast
-        cfg = require_fast(load_config(self.folder / "lung.json", self.base), self.folder.name)
+        from ..data.static import require_supported
+        cfg = require_supported(load_config(self.folder / "lung.json", self.base), self.folder.name)
         self.problem = CollapseProblem.load(cfg.setup_dir / "problem.npz")
         self.solver = make_solver(cfg, self.problem)
         self.sign = float(self.info.get("sign", 1.0))
@@ -47,8 +47,8 @@ class LungSolver:
 
     def config(self, draw):
         from eurelaps_lung.config import load_config
-        from ..data.static import require_fast
-        return require_fast(load_config(self.folder / "lung.json", self.base + sampling.overrides(draw)), self.folder.name)
+        from ..data.static import require_supported
+        return require_supported(load_config(self.folder / "lung.json", self.base + sampling.overrides(draw)), self.folder.name)
 
     def run(self, draw, frames):
         """(arrays of the run file, solve stats). A failed frame ends the run; the converged ones are kept."""

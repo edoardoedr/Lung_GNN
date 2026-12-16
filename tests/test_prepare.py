@@ -214,24 +214,24 @@ def test_parallel_lungs():
     return "4 lungs, 2 workers, %.1f s (process start included)" % dt
 
 
-def test_accurate_model_refused():
-    """A lung with a structure of its own material (eurelaps_lung's accurate model) is refused: the GNN covers the
-    fast model only (data/static.require_fast)."""
+def test_conforming_model_refused():
+    """A lung whose trees are tets of their own (eurelaps_lung's conforming model) is refused; the fraction model
+    (per-tet stiffness on the standard mesh) is covered (data/static.require_supported; tests/test_fraction.py)."""
     from eurelaps_lung.config import load_config
-    from eurelaps_gnn.data.static import require_fast
+    from eurelaps_gnn.data.static import model_of, require_supported
     if not (LC / "configs/karl04.json").is_file():
         raise Skip("no karl04 config")
     base = ["data_dir=%s" % SRC, "output_dir=%s" % (TMP / "accurate")]
-    assert require_fast(load_config(LC / "configs/karl04.json", base), "fast").model == "fast"
+    assert model_of(require_supported(load_config(LC / "configs/karl04.json", base), "fast")) == "fast"
     for rep in ("fraction", "conforming"):
         cfg = load_config(LC / "configs/karl04.json", base + [
             'inputs.airways="lung_airways.vtk"', 'physics.materials.airways={"E_ratio": 5.0, "nu": 0.3}',
             'fem_setup.structures={"representation": "%s"}' % rep])
         try:
-            require_fast(cfg, rep)
-            raise AssertionError("accurate model (%s) accepted" % rep)
+            require_supported(cfg, rep)
+            assert rep == "fraction", "conforming accepted"
         except ValueError as e:
-            assert "fast model only" in str(e)
+            assert rep == "conforming" and "fast and fraction models only" in str(e), e
 
 
 def test_failed_step_does_not_stop_the_dataset():

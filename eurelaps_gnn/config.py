@@ -488,6 +488,8 @@ class DatasetConfig:
     output_dir: str = "lungs"           # lungs/<lung_id>/
     sign_check: bool = True             # one solve per lung (the sign and "a solve converges")
     tags: dict = field(default_factory=dict)       # tag -> lung or patient ids: written in prepare_report.json
+    model: str = "fast"                 # eurelaps_lung model: fast (the lung alone) | fraction (the trees as a per-tet
+                                        # stiffness, its preset: 3.5 mm, x100; inputs.<tree> = the trees' files)
     base_dir: Path = field(default=None, init=False, compare=False)
 
     def path(self, p):
@@ -500,6 +502,8 @@ class DatasetConfig:
     def __post_init__(self):
         if self.kind not in ("eurelaps_configs", "surfaces"):
             raise ValueError("kind: eurelaps_configs | surfaces")
+        if self.model not in ("fast", "fraction"):
+            raise ValueError("model: fast | fraction (the conforming model is not covered by the GNN)")
         if isinstance(self.tags, dict):                # "_" keys are comments, as everywhere
             self.tags = {t: ids for t, ids in self.tags.items() if not t.startswith("_")}
         if not isinstance(self.tags, dict) or not all(

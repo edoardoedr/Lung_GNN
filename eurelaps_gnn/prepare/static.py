@@ -7,7 +7,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
-STATIC_VERSION = 1
+STATIC_VERSION = 2          # 2 (2026-12-16): tet_scale and the stiffness features (the fraction model)
 TET_EDGES = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
 
 
@@ -42,10 +42,32 @@ def lung_side(pos, hilum_center):
     return "left" if pos[:, 0].mean() > hilum_center[0] else "right"
 
 
-def build_static(cfg, problem, phi, sign, meta):
+def stiffness(tets, vol, edge_index, scale, n):
+    """(node_log_stiffness (n,), edge_log_stiffness (E,)) of a stiffness factor per tet: the log of its volume-
+    weighted mean over the tets around each node, and of its mean over the tets holding each edge (both 0 where
+    the factor is 1: the fast model)."""
+    scale = np.asarray(scale, float)
+    num, den = np.zeros(n), np.zeros(n)
+    np.add.at(num, tets.ravel(), np.repeat(vol * scale, 4))
+    np.add.at(den, tets.ravel(), np.repeat(vol, 4))
+    node = np.log(num / np.maximum(den, 1e-30))
+    pairs = np.sort(np.concatenate([tets[:, [a, b]] for a, b in TET_EDGES]), axis=1)
+    keys = pairs[:, 0] * n + pairs[:, 1]
+    uniq, inv = np.unique(keys, return_inverse=True)
+    s_sum = np.bincount(inv, weights=np.tile(scale, len(TET_EDGES)), minlength=len(uniq))
+    count = np.bincount(inv, minlength=len(uniq))
+    src, dst = edge_index
+    k = np.searchsorted(uniq, np.minimum(src, dst) * n + np.maximum(src, dst))
+    if np.any(uniq[k] != np.minimum(src, dst) * n + np.maximum(src, dst)):
+        raise ValueError("edge_index: an edge of no tet")
+    return node, np.log(s_sum[k] / count[k])
+
+
+def build_static(cfg, problem, phi, sign, meta, tet_scale=None):
     """The arrays of static.npz. cfg: eurelaps_lung PipelineConfig; problem: CollapseProblem; phi: the
     barrier's phi (0 without barrier); sign: the torch core's sign_check; meta: lung_id, patient_id, dataset,
-    scanner, side (None: from the geometry)."""
+    scanner, side (None: from the geometry); tet_scale: the stiffness factor per tet of the lung's model
+    (data/static.tet_scale_of; None: ones, the fast model)."""
     from eurelaps_lung.fem.fit import hilum_position
     from eurelaps_lung.fem.geometry import tri_geometry, vertex_normals
 
@@ -89,13 +111,20 @@ def build_static(cfg, problem, phi, sign, meta):
     side = meta.get("side") or lung_side(pos, hilum_center)
     if side not in ("left", "right"):
         raise ValueError("side: left | right")
+    from ..data.static import model_of
+    scale = np.ones(len(tets)) if tet_scale is None else np.asarray(tet_scale, float)
+    if scale.shape != (len(tets),) or not np.all(np.isfinite(scale)) or np.any(scale < 1.0 - 1e-9):
+        raise ValueError("tet_scale: one factor >= 1 per tet")
+    node_st, edge_st = stiffness(tets, vol, edge_index, scale, n)
     info = dict(lung_id=meta["lung_id"], patient_id=meta["patient_id"], dataset=meta["dataset"],
                 scanner=meta.get("scanner"), side=side, phi=float(phi), sign=float(sign),
-                static_version=STATIC_VERSION)
+                static_version=STATIC_VERSION, model=model_of(cfg))
     return dict(pos=pos, edge_index=edge_index, node_type=ntype, tets=tets, faces=faces, tris=tris,
                 surf_node=surf, clamped_tri=clamped, normal=normal, area_node=area_node, vol_node=vol_node,
                 wall_gap=wall_gap, wall_dir=wall_dir, hilum_dist=hdist, hilum_center=hilum_center,
-                tri_centroid=C, tri_area=area, info=np.array(json.dumps(info)))
+                tri_centroid=C, tri_area=area, tet_scale=scale.astype(np.float32),
+                node_log_stiffness=node_st.astype(np.float32), edge_log_stiffness=edge_st.astype(np.float32),
+                info=np.array(json.dumps(info)))
 
 
 def write_static(path, arrays):

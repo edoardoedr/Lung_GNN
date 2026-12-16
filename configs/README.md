@@ -12,7 +12,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | Key | Default | Meaning |
 |---|---|---|
 | `frames` | 10 | load ramp lam = k / frames, k = 1..frames; each frame a sample |
-| `max_solve_s` | 60 | `solver.max_solve_s` of every frame |
+| `max_solve_s` | 60 | `solver.max_solve_s` of every frame (`generate_fraction.json`: 600, the 3.5 mm mesh) |
 | `seed` | 0 | scrambling of the Sobol sequences (with the lung id) |
 | `sampling.E_Pa` | [160, 16000] | log-uniform E [Pa] at the lung's tissue density (200 kg/m³) → s_g = ρ̄gL/E |
 | `sampling.q0` | [0.1, 1.5] | log-uniform q0 = p0/E (provisional) |
@@ -65,7 +65,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.loader_workers` | 4 | DataLoader processes |
 | `data.curriculum` | null | source `loads`: `{"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}` |
 | `data.normaliser_frames` | 2000 | frames for the normalisation statistics |
-| `features.version` | 1 | FeatureSpec (`data/features.py`) |
+| `features.version` | 1 | FeatureSpec (`data/features.py`): 1; 2 = 1 + `stiffness` on nodes and edges (log of the fraction model's per-tet factor around the node / on the edge; 0 for a fast lung): the fraction-model trainings |
 | `model` | mgn_torch | `{"type", "params"}` (below) |
 | `loss.terms` | data_mse | list of `{"type", "weight", "params"}`; weight a number or `{"schedule": "linear", "from", "to", "epochs": [a, b]}` / `{"schedule": "step", "epochs", "values"}` |
 | `loss.balance` | null | adaptive multipliers on top of the weights: `{"type": "relobralo" \| "softadapt", "params"}` (below); total = Σ w_i(epoch) λ_i L_i, training only (the validation loss is unbalanced) |
@@ -78,7 +78,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 
 | Type | Params (default) |
 |---|---|
-| `mgn_physicsnemo` | hidden 128, blocks 15, mlp_layers 2, aggregation sum, activation silu |
+| `mgn_physicsnemo` | hidden 128, blocks 15, mlp_layers 2, aggregation sum, activation silu, checkpoint_segments 0 (> 0: gradient checkpointing of the processor in that many segments, a divisor of blocks: less GPU memory for the 3.5 mm graphs, more time) |
 | `mgn_torch` | hidden 128, blocks 15, mlp_layers 2, activation silu, aggregation sum \| mean |
 | `bistride_mgn_physicsnemo` | not available yet |
 
@@ -168,4 +168,5 @@ impossible to point one at them.
 | `surfaces.merge_sigma_vox` | 1.0 | Gaussian smoothing of the union before the isosurface [voxels] |
 | `output_dir` | lungs | where the prepared lungs go (test lungs in their own folder) |
 | `sign_check` | true | one FEM solve per lung (sign + "a solve converges") |
+| `model` | fast | eurelaps_lung model of the lungs: `fast` (the lung alone) or `fraction` (airways, arteries, veins as a per-tet stiffness factor: eurelaps_lung's preset, x100 on the 3.5 mm mesh; the trees are `inputs.<tree>` = `surfaces.structures`, or the config's `inputs.structures` for kind eurelaps_configs). Its overrides come before the dataset's own (which win: no `fem_setup.mesh_size_mm` there). `conforming` is not covered by the GNN |
 | `tags` | {} | `{tag: [lung or patient ids]}`: written in each lung's `prepare_report.json` (`tags`), read by the splits' meta and `qc_lungs.py` (e.g. `emphysema`); `_` keys are comments |

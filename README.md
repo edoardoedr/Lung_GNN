@@ -44,6 +44,9 @@ pip install -e ".[physicsnemo]"   # only where PhysicsNeMo 2.3.0 runs (torch >= 
 python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}.json --workers 8  # public CTs
 python main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs CT-Training-BE001   # one patient
 python main_prepare.py --config configs/datasets/cohort_v3.json            # the 16 patients, as test lungs
+python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction.json --workers 6
+    # the fraction model (trees x100, 3.5 mm; dataset key "model"): same lung ids, lungs_fraction/ and
+    # fem_setups_fraction/ (the 10 mm data untouched); luna16_fraction.json, cohort_fraction.json the same
     # console: one line per lung ([k/N] lung ok / FAILED <step>: <error>, ETA); the rest in
     # <output_dir>/_prepare/<dataset>/logs/{prepare.log, lungs/<lung_id>.log} (--verbose: on the console too)
     # --workers N: N lungs at a time, a process each (mostly single-core CPU work; ~2 GB of memory each)
@@ -134,6 +137,10 @@ for k in 10 20 40; do
   python main_train.py --config configs/train/exp1_data.json --set data.split.train_patients=$k run_name=exp1_lc$k
 done                                # + exp1 itself (all the training patients)
 ```
+
+Phase 2 (the fraction model: trees as a per-tet stiffness on the 3.5 mm mesh) uses `features.version` 2 (the
+stiffness on nodes and edges) and the `*_fraction.json` datasets; its training configs come after the FEM
+throughput test (NEXT.md).
 
 `train/base.json` takes the IDC datasets only (`lungs/spie_aapm_*`, `nsclc_rg_*`, `anti_pd1_*`).
 `train/base_luna16.json` adds `lungs/luna16_*` (runs in the same generation `gen_v1`) and keeps exp1_v1's

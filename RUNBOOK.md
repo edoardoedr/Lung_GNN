@@ -1,0 +1,119 @@
+# RUNBOOK
+
+The commands to run on the server, in order, ready to copy. What each step is for is in [NEXT.md](NEXT.md); its
+results go in [results/RESULTS.md](results/RESULTS.md) (paste them to Claude). Tick a step when done.
+
+Every terminal starts with:
+
+```bash
+cd ~/Lung_project/Lung_GNN && conda activate lunggnn
+G=/home/jovyan/Dataset_Lungs/GNN
+```
+
+Long commands run under `nohup ... &` (they survive a closed terminal); `tail -f` the log, Ctrl-C stops only the
+`tail`. To stop a chain started with `nohup bash -c "..."`: `kill -TERM -- -<PID>` (the PID printed by `&`).
+
+## 0. Update the code (after each commit on the Mac)
+
+Both repositories: the GNN, and lung_collapse (eurelaps_lung, installed editable: a pull is enough).
+
+```bash
+git -C ~/Lung_project/Lung_GNN pull
+git -C ~/Lung_project/lung_collapse pull
+```
+
+- [ ] 2026-12-16: needed for phase 2 (eurelaps_lung `CollapseResidual(tet_scale=...)`, the fraction model here).
+
+## Phase 1: IDC + LUNA16
+
+### 1.1 End of the LUNA16 generation (ETA ~15:00 on 2026-12-16)
+
+```bash
+python scripts/cache_status.py $G/cache/gen_v1 --lungs 'luna16_*' --target 50
+python scripts/prepare_status.py $G/lungs --dataset luna16
+python scripts/qc_lungs.py --lungs "$G/lungs/luna16_*" --setups $G/fem_setups --csv $G/qc_luna16.csv
+```
+
+- [ ] Paste the three outputs (and `$G/qc_luna16.csv` if asked): Claude adds the LUNA16 exclusions to
+      `configs/train/base_luna16.json`. Then commit on the Mac and step 0.
+
+### 1.2 The two trainings, at the same time (~16 h)
+
+```bash
+nohup python main_train.py --config configs/train/exp1_luna16.json > $G/runs/exp1_luna16.out 2>&1 &
+nohup python main_train.py --config configs/train/exp2_luna16.json > $G/runs/exp2_luna16.out 2>&1 &
+python scripts/train_status.py $G/runs --watch 600
+```
+
+- [ ] Both started (the first minutes: split, normaliser; `tail $G/runs/exp1_luna16.out`).
+- [ ] Both finished (train_status: 100 / 100). Paste train_status.
+
+A training stopped by mistake goes on with the same command plus `--resume`.
+
+### 1.3 Evaluation of the two runs (the same four as v2)
+
+```bash
+nohup bash -c "
+python main_evaluate.py --config configs/evaluate/val.json             --set runs.0='$G/runs/exp*_luna16' name=val_luna16 &&
+python main_evaluate.py --config configs/evaluate/cohort_fem.json      --set runs.0='$G/runs/exp*_luna16' name=cohort_fem_luna16 &&
+python main_evaluate.py --config configs/evaluate/cohort_real.json     --set runs.0='$G/runs/exp*_luna16' name=cohort_real_luna16 &&
+python main_evaluate.py --config configs/evaluate/cohort_real_fit.json --set runs.0='$G/runs/exp*_luna16' name=cohort_real_fit_luna16
+" > $G/eval_luna16.log 2>&1 &
+tail -f $G/eval_luna16.log
+```
+
+When it is over:
+
+```bash
+python scripts/collect_results.py --eval $G/eval --runs $G/runs \
+  --names val_luna16 cohort_fem_luna16 cohort_real_luna16 cohort_real_fit_luna16 --out $G/results_luna16.csv
+```
+
+- [ ] Attach `results_luna16.csv`: compared with v2 (the same validation and cohort frames).
+
+## Phase 2: the fraction model (3.5 mm + trees x100)
+
+The lungs of phase 1 again, with eurelaps_lung's fraction model: same lung ids, other folders
+(`lungs_fraction/`, `fem_setups_fraction/`, `lungs_test_fraction/`); the 10 mm data are not touched. Mostly CPU
+(ct, geometry, Netgen at 3.5 mm): it can run beside the phase-1 trainings, with few workers. Needs step 0.
+
+### 2.1 Test: one IDC patient (2 lungs)
+
+```bash
+python main_prepare.py --config configs/datasets/idc_spie_aapm_fraction.json --lungs CT-Training-BE001 --workers 2
+cat $G/lungs_fraction/spie_aapm_CT-Training-BE001_left/prepare_report.json | grep -E '"(nodes|tets|model|mesh_size_mm|stiffened_tets|tet_scale_max|phi)"'
+```
+
+- [ ] Paste the console and the report lines (time per lung, nodes, tets, stiffened tets).
+
+### 2.2 FEM throughput on those 2 lungs (a test generation, deleted afterwards)
+
+```bash
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/spie_aapm_CT-Training-BE001_*" \
+  --cache $G/cache --generation gen_fraction_test --target 10 --workers 2 --device cuda > $G/gen_fraction_test.log 2>&1 &
+python scripts/cache_status.py $G/cache/gen_fraction_test --watch 300
+```
+
+- [ ] Paste cache_status at the end (runs/h, solve time, failures by q0, volume ratio p5/50/95): this decides
+      the runs per lung, the q0 box of `generate_fraction.json` and whether the 3.5 mm graphs fit the GPU.
+
+### 2.3 The cohort as fraction test lungs
+
+```bash
+ls /home/jovyan/Dataset_Lungs/HD_dataset/FEM_v4_vessels_HD/*/fem/setup/problem.npz | wc -l    # 12 expected
+ls /home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v4_vessels_CZ/*/fem/setup/problem.npz | wc -l    # 4 expected
+python main_prepare.py --config configs/datasets/cohort_fraction.json --workers 4
+```
+
+- [ ] Paste the counts and the prepare summary (16 lungs, the setups used as they are).
+
+### 2.4 Every training lung (after 2.2 says it is worth it)
+
+```bash
+nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction.json \
+  configs/datasets/luna16_fraction.json --workers 4 > $G/prepare_fraction.log 2>&1 &
+python scripts/prepare_status.py $G/lungs_fraction --watch 600
+```
+
+- [ ] Paste prepare_status at the end, then `qc_lungs.py --lungs "$G/lungs_fraction/*" --setups $G/fem_setups_fraction`.
+- [ ] The generation `gen_fraction_v1` and the trainings: commands added here after 2.2.

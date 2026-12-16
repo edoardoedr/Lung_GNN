@@ -1,0 +1,26 @@
+{
+  "_comment": "The 16 cohort patients as TEST lungs of the fraction model (3.5 mm + trees x100), from the setups of lung_collapse's fraction reference (FEM_v4_vessels_{HD,CZ}: fitE_frac100 / loo_frac100b, rules_fraction.json; their fem/setup is the 3.5 mm mesh). TO CHECK on the server: each folder has fem/setup/problem.npz at 3.5 mm with a wall field. Steps [] : the setups are used as they are, never rebuilt. Keys: configs/README.md",
+  "extends": "cohort_v3.json",
+  "model": "fraction",
+  "sources": [
+    {
+      "configs": [
+        "/home/jovyan/Lung_project/lung_collapse/configs/karl*.json"
+      ],
+      "overrides": [
+        "output_dir=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v4_vessels_HD/{patient}"
+      ],
+      "steps": []
+    },
+    {
+      "configs": [
+        "/home/jovyan/Lung_project/lung_collapse/configs/patient_*.json"
+      ],
+      "overrides": [
+        "output_dir=/home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v4_vessels_CZ/{patient}"
+      ],
+      "steps": []
+    }
+  ],
+  "output_dir": "/home/jovyan/Dataset_Lungs/GNN/lungs_test_fraction"
+}

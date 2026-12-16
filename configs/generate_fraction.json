@@ -1,0 +1,5 @@
+{
+  "_comment": "The generation law of the fraction model: generate.json's, a longer solve allowed (3.5 mm, ~20-50x the tets). [decide after gen_fraction_test] the q0 box: the trees stiffen the lung (eurelaps_lung's E at a given collapse is about half the fast one), so the same q0 collapses less; read the volume ratio percentiles of cache_status on the test generation first. Changing anything here = a new generation name. Keys: configs/README.md",
+  "extends": "generate.json",
+  "max_solve_s": 600
+}

@@ -59,7 +59,17 @@ def static_from_arrays(arrays, folder, versions=None):
         hilum_dist=t("hilum_dist"), hilum_center=t("hilum_center"), tri_centroid=a["tri_centroid"].astype(float),
         tri_area=a["tri_area"].astype(float), phi=float(info["phi"]), side=info["side"],
         patient_id=info["patient_id"], dataset=info["dataset"], scanner=info.get("scanner"),
-        sign=float(info["sign"]), config_path=folder / "lung.json", versions=versions)
+        sign=float(info["sign"]), config_path=folder / "lung.json", versions=versions,
+        model=info.get("model", "fast"), **stiffness_arrays(a))
+
+
+def stiffness_arrays(a):
+    """tet_scale, node_log_stiffness, edge_log_stiffness of static.npz (static_version 2); a version-1 file (the
+    fast model only) gets ones / zeros."""
+    m, n, e = len(a["tets"]), len(a["pos"]), np.asarray(a["edge_index"]).shape[1]
+    get = lambda k, default: torch.as_tensor(np.asarray(a[k] if k in a else default), dtype=torch.float32)
+    return dict(tet_scale=get("tet_scale", np.ones(m)), node_log_stiffness=get("node_log_stiffness", np.zeros(n)),
+                edge_log_stiffness=get("edge_log_stiffness", np.zeros(e)))
 
 
 # ---- mirror left <-> right (x -> -x in LPS; GNN_PLAN.md 3.3) ----
@@ -104,15 +114,41 @@ def mirror_problem(problem):
     return p
 
 
-def require_fast(cfg, where):
-    """The GNN is a surrogate of eurelaps_lung's fast model (the lung alone): a lung whose config gives a structure
-    a material of its own (the accurate model, eurelaps_lung >= 0.5.0) is refused. Its mesh (conforming: refined
-    and tagged tetrahedra) or stiffness (fraction: per-tet scale from the structures) is not in the features, the
-    mirror or the residual (CollapseResidual takes structure_fraction but not structure_materials)."""
-    if getattr(cfg, "model", "fast") != "fast":
-        raise ValueError("%s: model %s (structures with a material of their own: %s); the GNN covers the fast model "
-                         "only" % (where, cfg.model, ", ".join(cfg.own_materials)))
+def model_of(cfg):
+    """The eurelaps_lung model of a lung's config: "fast" (the lung alone) or "fraction" (the trees as a per-tet
+    stiffness factor, predict.MODEL_PRESETS); "conforming" (the trees as tets of their own) is refused."""
+    if getattr(cfg, "model", "fast") == "fast":
+        return "fast"
+    if getattr(cfg, "representation", None) == "fraction":
+        return "fraction"
+    return getattr(cfg, "representation", None) or "conforming"
+
+
+def require_supported(cfg, where):
+    """The GNN is a surrogate of eurelaps_lung's fast model (the lung alone) and of its fraction model (airways,
+    arteries, veins as a stiffness factor per tet on the standard mesh: tet_scale in static.npz, the features
+    "stiffness" of spec v2, the residual with the same factors). The conforming model (refined mesh, tets with a
+    material of their own: CollapseResidual takes no structure_materials) is refused."""
+    m = model_of(cfg)
+    if m not in ("fast", "fraction"):
+        raise ValueError("%s: model %s, representation %s (structures with a material of their own: %s); the GNN "
+                         "covers the fast and fraction models only" % (where, cfg.model, m,
+                                                                       ", ".join(cfg.own_materials)))
     return cfg
+
+
+def tet_scale_of(cfg, problem):
+    """The stiffness factor per tet of the lung's model (n_tets,): ones for fast; for fraction eurelaps_lung's
+    1 + sum (E_ratio - 1) phi (structure_grid.fraction_scale on the solver option the FEM uses)."""
+    n = len(problem.tets)
+    if model_of(require_supported(cfg, cfg.patient)) == "fast":
+        return np.ones(n)
+    from eurelaps_lung.fem.structure_grid import fraction_scale
+    from eurelaps_lung.fem.structures import solver_fraction
+    scale = np.asarray(fraction_scale(problem, solver_fraction(cfg))[0], float)
+    if scale.shape != (n,):
+        raise ValueError("%s: tet_scale %s for %d tets" % (cfg.patient, scale.shape, n))
+    return scale
 
 
 class StaticStore:
@@ -143,7 +179,7 @@ class StaticStore:
     def eurelaps_config(self, lung_id):
         if lung_id not in self._cfg:
             from eurelaps_lung.config import load_config
-            self._cfg[lung_id] = require_fast(load_config(self.folders[lung_id] / "lung.json"), lung_id)
+            self._cfg[lung_id] = require_supported(load_config(self.folders[lung_id] / "lung.json"), lung_id)
         return self._cfg[lung_id]
 
     def problem(self, lung_id, mirrored=False):
@@ -152,14 +188,20 @@ class StaticStore:
         return mirror_problem(p) if mirrored else p
 
     def residual(self, key, device="cpu", dtype=torch.float32, barrier_floor=None):
-        """CollapseResidual of a lung (cached per key, device, dtype, barrier_floor)."""
+        """CollapseResidual of a lung (cached per key, device, dtype, barrier_floor). The fraction model's stiffness
+        factors are given (static.npz tet_scale): eurelaps_lung would compute them from the trees' surfaces, which
+        are not where a mirrored lung is."""
         ck = (tuple(key), str(device), dtype, barrier_floor)
         if ck not in self._residual:
             from eurelaps_lung.fem.torch_physics import CollapseResidual
             lung_id, mirrored = key
             s = self.get(lung_id, mirrored)
+            kw = {}
+            if s.tet_scale is not None and bool((s.tet_scale != 1.0).any()):
+                kw["tet_scale"] = s.tet_scale.double().numpy()
             self._residual[ck] = CollapseResidual.from_config(
-                self.eurelaps_config(lung_id), self.problem(lung_id, mirrored), s.sign, device, dtype, barrier_floor)
+                self.eurelaps_config(lung_id), self.problem(lung_id, mirrored), s.sign, device, dtype, barrier_floor,
+                **kw)
         return self._residual[ck]
 
     def jacobi(self, key, nu, device="cpu", dtype=torch.float32):

@@ -28,7 +28,10 @@ FEM displacement.
   The inverse use (fitted parameters) is where the GNN still loses.
 - **patient_2 (86 % collapse):** only the mirror reaches the collapse % (85.9 %), with ASSD 16.0 mm against the
   FEM's 9.9: reached, but a poor shape. The others saturate at volume ratio 0.165-0.195.
-- **Physics only (exp3):** 11.7 mm on val at epoch 59: not a path on its own.
+- **Physics only (exp3, evaluated 2026-12-16):** val 11.26 mm (4x exp1), cohort vs FEM 14.4 mm. It never inverts a
+  tet, but it is too stiff: it under-collapses every frame (val collapse % error 8.3, always short of the FEM), and
+  on the real lungs it fails to reach the collapse % on 6 of 16 (loo: +3.75 mm against the FEM on the other 10).
+  Not a path on its own: the physics is useful as a regulariser of the data (exp2).
 - **Next:** LUNA16 (phase 1) with the mirror on; exp2's physics term to keep the admissibility.
 
 ## Training runs
@@ -47,7 +50,7 @@ split by patient. Validation error from `train_status.py` (best epoch so far whe
 | exp1_lc40 | exp1, 40 training patients | 2.76 (84) | 6.8 | 2.77 | 2.7 |
 | exp2_v1 | data + physics residual | 2.80 (94) | **6.3** | 2.81 | 7.7 |
 | exp1_mirror_v1 | exp1 + left-right mirror (21:44) | **2.50 (89)** | **5.6** | 2.52 | 2.4 |
-| exp3_v1 | physics only (residual + admissibility, no FEM data) (21:44) | 11.74 (49) | 30.1 | running 59/100 (11.89 at 54), ETA 3:46 | 5.5 |
+| exp3_v1 | physics only (residual + admissibility, no FEM data) (21:44; final from collect_results 12-16) | 11.26 (99) | 28.9 | 11.26 | 5.5 |
 
 - Learning curve (val, same patients): 10 → 3.50, 20 → 2.95, 40 → 2.76, ~51 → 2.72 mm. The gain per doubling
   falls (−0.55, then −0.19, then −0.04 for the last 11 patients): flattening around 2.6-2.7 mm with this model and
@@ -67,7 +70,8 @@ Earlier reads: exp1_v1 2.88 at epoch 36 and exp1_adm_v1 2.90 at epoch 31 (12-14 
 
 ### v2: all finished runs at their best checkpoint (2026-12-15 night, `results_v2.csv`)
 
-`scripts/collect_results.py` on val_v2, cohort_fem_v2, cohort_real_v2, cohort_real_fit_v2 (7 runs; exp3 later).
+`scripts/collect_results.py` on val_v2, cohort_fem_v2, cohort_real_v2, cohort_real_fit_v2 (7 runs). exp3_v1 evaluated
+alone on 2026-12-16 (names `*_v2_exp3`, `results_v2_exp3.csv`, same frames): its rows below are marked (12-16).
 
 Validation patients (val_v2, 1800 frames, signature e8881fa945):
 
@@ -80,6 +84,7 @@ Validation patients (val_v2, 1800 frames, signature e8881fa945):
 | exp2_v1 | 2.80 | 2.99 | 2.70 | 6.32 | 0.220 | 1.25 | **0.19** | **7.5** | **47** |
 | exp1_lc20 | 2.95 | 3.25 | 2.80 | 7.22 | 0.227 | 0.77 | 0.37 | 106.4 | 181 |
 | exp1_lc10 | 3.50 | 4.04 | 3.23 | 8.10 | 0.285 | 1.11 | 0.67 | 102.1 | 221 |
+| exp3_v1 (12-16) | 11.26 | 11.96 | 10.92 | 28.87 | 0.770 | 8.26 | 0.00 | 0.09 | 0 |
 
 Per side (mean of the 9 lungs per side): exp1 left 2.47 / right 2.96; mirror 2.22 / 2.79; exp2 2.54 / 3.06.
 Paired per lung against exp1_v1: mirror −0.21 mm (better on 14/18), exp2 +0.08 (5/18), lc40 +0.04 (7/18),
@@ -96,6 +101,7 @@ Cohort against the FEM (cohort_fem_v2, 3187 frames, 16 lungs):
 | exp1_adm_v1 | 5.66 | 5.82 | 5.61 | 13.71 | 0.356 | 2.18 | 0.45 | 84.8 | 218 |
 | exp1_v1 | 5.79 | 5.88 | 5.76 | 14.12 | 0.362 | 1.99 | 1.09 | 162.1 | 401 |
 | exp1_lc10 | 5.95 | 6.01 | 5.94 | 14.26 | 0.383 | 2.56 | 1.03 | 94.5 | 454 |
+| exp3_v1 (12-16) | 14.42 | 16.87 | 13.61 | 35.99 | 0.808 | 10.11 | 0.00 | 2.3 | 0 |
 
 Paired per lung against exp1_v1: mirror −0.75 mm (13/16 better), exp2 −0.72 (15/16), lc20 −0.59 (9/16),
 lc40 −0.32 (8/16), adm −0.13 (9/16). Per lung [mm] (exp1 / mirror / exp2 / lc40): karl08 11.6 / 8.9 / 8.0 / 8.8,
@@ -115,6 +121,7 @@ patient_2 reached only by the mirror). FEM loo_on003 7.97 mm, baseline 13.46. GN
 | exp1_lc10 | 8.24 | +0.27 [−0.17, +0.71] | 3/15 | +0.18 |
 | exp1_adm_v1 | 8.37 | +0.40 [−0.23, +1.03] | 3/15 | +0.39 |
 | exp1_v1 | 8.40 | +0.44 [−0.29, +1.16] | 5/15 | +0.44 |
+| exp3_v1 (12-16, its 10 lungs) | 11.35 | +3.75 [+0.53, +6.97] | 1/10 | +2.03 |
 
 patient_2 with the mirror: collapse 85.9 % (real 86.3 %), ASSD 16.0 mm against loo_on003 9.93 (outside the
 training range: flagged).
@@ -130,6 +137,13 @@ With the fitted loads (cohort_real_fit_v2, 16 lungs; FEM fitE_on003 7.28 mm, bas
 | exp1_lc20 | 8.27 | +1.00 [+0.03, +1.97] | 3/16 | +0.63 |
 | exp1_v1 | 8.30 | +1.02 [+0.07, +1.98] | 3/16 | +0.72 |
 | exp1_lc10 | 8.46 | +1.19 [+0.03, +2.35] | 3/16 | +0.68 |
+| exp3_v1 (12-16) | 12.74 | +5.47 [+2.24, +8.69] | 1/16 | +3.89 |
+
+exp3_v1 (physics only, 12-16): on every val lung the collapse % falls short of the FEM's (signed error −4.7 to
+−10.3); zero inverted tets. cohort_real: the collapse % not reached on 6 of 16 (karl02, karl04, karl10, karl19,
+karl20, patient_2: volume ratio stuck at 0.40-0.55 after 15 solves); FEM loo_on003 on its 10 lungs 7.60 mm.
+cohort_real_fit: at the fitted loads it collapses less than the FEM (karl02 30 % against 49, karl04 29 against 48),
+worst patient_2 33.0 mm, karl19 16.6, karl20 16.8, karl23 18.4.
 
 ### Validation patients (`configs/evaluate/val.json`, name val_v1)
 
@@ -351,6 +365,17 @@ Per lung (exp1_lc40 / FEM loo_on003 ASSD):
 |---|---|---|
 | gen_v1 (IDC public lungs) | about 1700 runs/h | no training in parallel (user, 2026-12-15) |
 | gen_cohort_v1 (cohort) | 354 runs/h | trainings in parallel; larger lungs; 6 workers |
+| gen_v1, `luna16_*` (2026-12-16 08:32) | 3171 runs/h overall, 3294 in the last 10 min (8 workers, ~410/h each) | no training in parallel after exp3; solve of an ok run p5/50/95 4/7/17 s, max 70 |
+
+LUNA16 generation into gen_v1, `cache_status --lungs 'luna16_*' --target 50` (2026-12-16 08:32:38, 7:05:22 from the first run):
+
+- runs 22484: ok 22445, failed 39 (solver, 0.2 %), error 0; lungs with runs 880 / 880; frames 224536.
+- target 50: runs per lung min/median/max 25/26/26, 21516 missing, ETA 6:31:55 (about 15:00).
+- collapse reached (ok runs, last frame): volume ratio p5/50/95 0.17/0.55/0.85; J_min 0.11/0.27/0.72.
+- failures flat in q0 (0.1-0.2 % in every bin) and by position (cone 7 / 4518, lateral_up 13 / 6723, supine 19 / 11243).
+- failures concentrated: `luna16_...212346425055214308006918165305_right` 26 (every run of that lung so far),
+  `luna16_...154677396354641150280013275227_right` 7, three lungs with 1. The first is a broken lung (to check with
+  `qc_lungs.py` and `--show`, then exclude); without it the solver failures are 13 of ~22460 runs.
 
 ## Prepare (server)
 

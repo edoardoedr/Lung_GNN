@@ -52,6 +52,14 @@ SPECS = {
               "e_ref", "e_col", "turn", "q0", "s_g", "nu", "phi"),
         edge=("rel", "length"),
         globals=("q0", "s_g", "e_ref", "e_col", "turn", "nu", "phi")),
+    # 2 (2026-12-16): + the stiffness of eurelaps_lung's fraction model (the trees as a per-tet factor up to 100,
+    # static.npz tet_scale) on the nodes and the edges, as logs (0 on the parenchyma and on every fast lung)
+    2: FeatureSpec(
+        2,
+        node=("type_onehot", "rel_pos", "normal", "hilum_dist", "wall_gap", "wall_dir", "q_node", "body",
+              "e_ref", "e_col", "turn", "q0", "s_g", "nu", "phi", "stiffness"),
+        edge=("rel", "length", "stiffness"),
+        globals=("q0", "s_g", "e_ref", "e_col", "turn", "nu", "phi")),
 }
 
 
@@ -115,15 +123,17 @@ NODE = {
     "s_g": lambda s, l, c: _bcast(s, [l.lam * l.s_g]),
     "nu": lambda s, l, c: _bcast(s, [l.nu]),
     "phi": lambda s, l, c: _bcast(s, [s.phi]),
+    "stiffness": lambda s, l, c: s.node_log_stiffness[:, None],
 }
 NODE_DIMS = dict(type_onehot=3, rel_pos=3, normal=3, hilum_dist=1, wall_gap=1, wall_dir=3, q_node=1, body=3,
-                 e_ref=3, e_col=3, turn=1, q0=1, s_g=1, nu=1, phi=1)
+                 e_ref=3, e_col=3, turn=1, q0=1, s_g=1, nu=1, phi=1, stiffness=1)
 
 EDGE = {
     "rel": lambda s, rel: rel / EDGE_SCALE,
     "length": lambda s, rel: rel.norm(dim=1, keepdim=True) / EDGE_SCALE,
+    "stiffness": lambda s, rel: s.edge_log_stiffness[:, None],
 }
-EDGE_DIMS = dict(rel=3, length=1)
+EDGE_DIMS = dict(rel=3, length=1, stiffness=1)
 
 GLOBAL = {
     "q0": lambda s, l: [l.lam * l.q0],

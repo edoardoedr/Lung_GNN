@@ -47,6 +47,10 @@ class LungStatic:
     sign: float                   # sign_check of the torch core (+1)
     config_path: Path             # its eurelaps_lung config (lung.json)
     versions: dict = field(default_factory=dict)
+    model: str = "fast"           # eurelaps_lung model: fast | fraction (the trees as a stiffness per tet)
+    tet_scale: Tensor | None = None           # (m,) stiffness factor per tet (1 = parenchyma; fraction: up to 100)
+    node_log_stiffness: Tensor | None = None  # (n,) log of the volume-weighted mean tet_scale around the node
+    edge_log_stiffness: Tensor | None = None  # (E,) log of the mean tet_scale of the tets holding the edge
     mirrored: bool = False        # an augmented copy (GNN_PLAN.md 3.3)
 
     @property

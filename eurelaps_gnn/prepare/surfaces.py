@@ -143,7 +143,7 @@ def surface_lung(ds, lung_id, patient, side, pdir):
     """One lung of a kind-"surfaces" dataset (a run_lungs task): merge, eurelaps config, prepare_lung."""
     from eurelaps_lung.config import load_config
 
-    from . import StepFailed, lung_paths, prepare_lung
+    from . import StepFailed, lung_paths, model_overrides, prepare_lung
     s = ds.surfaces
     out, setups = ds.path(ds.output_dir), ds.path(s.setups_dir)
     setup = setups / lung_id
@@ -159,7 +159,8 @@ def surface_lung(ds, lung_id, patient, side, pdir):
     cfg_file = setup / "eurelaps_config.json"
     raw = lung_config(ds.path(s.template), pdir, setup, lung, s.structures, ct, "%s_%s" % (patient, side))
     cfg_file.write_text(json.dumps(raw, indent=2))
-    ov = [o.replace("{patient}", patient).replace("{side}", side) for o in s.overrides]
+    ov = model_overrides(ds.model, s.structures) + [o.replace("{patient}", patient).replace("{side}", side)
+                                                     for o in s.overrides]
     cfg = load_config(cfg_file, ov)
     tries, rejected = closings(s), []
     if merge_file.is_file() and not merge_is_current(merge_file, lung, s):

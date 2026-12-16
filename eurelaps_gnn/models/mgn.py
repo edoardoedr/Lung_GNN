@@ -35,18 +35,25 @@ class MeshGraphNetPhysicsNeMo(SurrogateModel):
         mlp_layers: int = 2
         aggregation: str = "sum"
         activation: str = "silu"
+        checkpoint_segments: int = 0    # > 0: gradient checkpointing of the processor in that many segments (blocks
+                                        # divisible by it): less GPU memory for the 3.5 mm graphs, ~30 % more time
 
     def __init__(self, params, spec, norm):
         super().__init__(params, spec, norm)
         from physicsnemo.models.meshgraphnet import MeshGraphNet
         p = params
+        extra = {}
+        if p.checkpoint_segments:
+            if p.checkpoint_segments < 0 or p.blocks % p.checkpoint_segments:
+                raise ValueError("checkpoint_segments: a divisor of blocks (%d)" % p.blocks)
+            extra["num_processor_checkpoint_segments"] = int(p.checkpoint_segments)
         self.net = MeshGraphNet(
             input_dim_nodes=spec.node_dim(), input_dim_edges=spec.edge_dim(), output_dim=3,
             processor_size=p.blocks, mlp_activation_fn=p.activation, num_layers_node_processor=p.mlp_layers,
             num_layers_edge_processor=p.mlp_layers, hidden_dim_processor=p.hidden, hidden_dim_node_encoder=p.hidden,
             num_layers_node_encoder=p.mlp_layers, hidden_dim_edge_encoder=p.hidden,
             num_layers_edge_encoder=p.mlp_layers, hidden_dim_node_decoder=p.hidden,
-            num_layers_node_decoder=p.mlp_layers, aggregation=p.aggregation)
+            num_layers_node_decoder=p.mlp_layers, aggregation=p.aggregation, **extra)
 
     def core(self, batch, x, edge_attr, glob):
         return self.net(x, edge_attr, _graph(batch.edge_index, x.shape[0]))

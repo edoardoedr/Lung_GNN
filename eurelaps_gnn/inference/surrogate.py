@@ -11,7 +11,7 @@ import torch
 
 from ..data import features
 from ..data.dataset import collate
-from ..data.static import require_fast, static_from_arrays
+from ..data.static import require_supported, static_from_arrays, tet_scale_of
 from ..models.base import load_model
 
 log = logging.getLogger(__name__)
@@ -37,12 +37,12 @@ def static_of(cfg, problem, lung_id=None):
     static.npz, here in memory: a new patient needs no prepare)."""
     from ..prepare import barrier_phi
     from ..prepare.static import build_static
-    require_fast(cfg, lung_id or cfg.patient)
+    require_supported(cfg, lung_id or cfg.patient)
     if not problem.has_wall_field:
         raise ValueError("%s: problem.npz has no wall field (the surrogate's features need it)" % cfg.setup_dir)
     meta = dict(lung_id=lung_id or str(cfg.patient), patient_id=str(cfg.patient), dataset="predict", scanner=None,
                 side=None)
-    arrays = build_static(cfg, problem, barrier_phi(cfg), 1.0, meta)     # sign: the FEM core's, unused here
+    arrays = build_static(cfg, problem, barrier_phi(cfg), 1.0, meta, tet_scale_of(cfg, problem))  # sign: unused here
     return static_from_arrays(arrays, cfg.output_dir)
 
 

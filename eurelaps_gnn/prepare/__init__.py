@@ -27,6 +27,23 @@ def lung_paths(folder):
     return dict(config=folder / "lung.json", static=folder / "static.npz", report=folder / "prepare_report.json")
 
 
+TREES = ("airways", "arteries", "veins")
+
+
+def model_overrides(model, trees):
+    """The --set items of an eurelaps_lung model (DatasetConfig.model), before the dataset's own: [] for fast;
+    for fraction the trees as inputs.<tree> (trees: {tree: file}, relative to the config's data_dir or absolute)
+    and eurelaps_lung's preset (predict.structure_overrides: the trees' material, the representation, the mesh
+    size), so that the physics is the one eurelaps_lung predicts with."""
+    if model == "fast":
+        return []
+    missing = [t for t in TREES if not (trees or {}).get(t)]
+    if missing:
+        raise ValueError("model %s needs the three trees; missing: %s" % (model, ", ".join(missing)))
+    from eurelaps_lung.predict import structure_overrides
+    return ["inputs.%s=%s" % (t, trees[t]) for t in TREES] + structure_overrides(model=model)
+
+
 def barrier_phi(cfg):
     b = cfg.physics.barrier
     return 0.0 if b is None else float(b["phi"])
@@ -239,8 +256,8 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
     from eurelaps_lung.config import load_config
     from eurelaps_lung.fem.problem import CollapseProblem
 
-    from ..data.static import require_fast
-    cfg = require_fast(load_config(eurelaps_config, overrides), meta["lung_id"])
+    from ..data.static import require_supported, tet_scale_of
+    cfg = require_supported(load_config(eurelaps_config, overrides), meta["lung_id"])
     if not (cfg.setup_dir / "problem.npz").is_file():
         if not steps:
             raise FileNotFoundError("%s: no problem.npz and no steps to build it" % cfg.setup_dir)
@@ -258,7 +275,8 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
     sign, report = (1.0, dict(sign_check="skipped"))
     if do_sign_check:
         sign, report = sign_and_check(cfg, problem)
-    arrays = build_static(cfg, problem, barrier_phi(cfg), sign, meta)
+    scale = tet_scale_of(cfg, problem)
+    arrays = build_static(cfg, problem, barrier_phi(cfg), sign, meta, scale)
     write_static(paths["static"], arrays)
     info = json.loads(str(arrays["info"]))
     ntype = arrays["node_type"]
@@ -267,13 +285,16 @@ def prepare_lung(eurelaps_config, overrides, folder, meta, steps=(), do_sign_che
                   clamped_nodes=int((ntype == 2).sum()), wall_grid=list(problem.wall_grid.shape),
                   ct_density=cfg.physics.ct_density, emphysema=cfg.physics.emphysema,
                   ct_emphysema=cfg.physics.ct_emphysema, setup_dir=str(cfg.setup_dir),
+                  mesh_size_mm=float(cfg.fem_setup.mesh_size_mm), stiffened_tets=int((scale > 1.0).sum()),
+                  tet_scale_max=float(scale.max()),
                   hashes=dict(lung_json=file_hash(paths["config"]), problem=file_hash(cfg.setup_dir / "problem.npz")),
                   tags=list(meta.get("tags") or []),
                   versions=fem_versions(), source_config=str(eurelaps_config), overrides=list(overrides),
                   prepared=time.strftime("%Y-%m-%d %H:%M:%S"), **(extra or {}))
     paths["report"].write_text(json.dumps(report, indent=2))
-    log.info("%s: %d nodes, %d tets, side %s, phi %.3f -> %s", meta["lung_id"], report["nodes"], report["tets"],
-             info["side"], info["phi"], folder)
+    log.info("%s: %d nodes, %d tets, side %s, phi %.3f, model %s (%d tets stiffened) -> %s", meta["lung_id"],
+             report["nodes"], report["tets"], info["side"], info["phi"], info["model"], report["stiffened_tets"],
+             folder)
     return report
 
 
@@ -281,7 +302,8 @@ def config_lung(ds, src, f, patient, lung_id):
     """One lung of a kind-"eurelaps_configs" dataset (a run_lungs task)."""
     meta = dict(lung_id=lung_id, patient_id="%s/%s" % (ds.name, patient), dataset=ds.name, scanner=None,
                 side=src.side, tags=ds.tags_of(lung_id, patient))
-    ov = [o.replace("{patient}", patient) for o in src.overrides]
+    trees = (json.loads(Path(f).read_text()).get("inputs") or {}).get("structures") or {}
+    ov = model_overrides(ds.model, trees) + [o.replace("{patient}", patient) for o in src.overrides]
     return prepare_lung(f, ov, ds.path(ds.output_dir) / lung_id, meta, src.steps, ds.sign_check)
 
 

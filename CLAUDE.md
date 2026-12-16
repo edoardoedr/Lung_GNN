@@ -7,6 +7,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | [README.md](README.md) | principle, install, stages, experiments, how to add a model / loss |
 | [configs/README.md](configs/README.md) | every config key with meaning and default |
 | [NEXT.md](NEXT.md) | status, open decisions, to-do |
+| [RUNBOOK.md](RUNBOOK.md) | the server commands to run next, in order, ready to copy (keep it current) |
 | [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated) |
 | `GNN_PLAN.md` in `../lung_collapse` | the plan: data, generator, features, models, losses, evaluation protocol, milestones (section numbers quoted in the code) |
 | this file | how to work here, environments, architecture, implementation notes |
@@ -44,6 +45,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 /opt/miniconda3/envs/lungfem/bin/python tests/test_losses.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_models.py
 /opt/miniconda3/envs/lungfem/bin/python tests/test_train.py      # the three data sources end to end
+/opt/miniconda3/envs/lungfem/bin/python tests/test_fraction.py   # the fraction model: karl04 with its trees, static v2, mirror residual
 python main_prepare.py --config configs/datasets/<d>.json [more] [--workers N] [--lungs ID ...] [--verbose]   # a line per lung
 python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all] [--dataset NAME]                # a prepare's progress, from another terminal
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
@@ -143,11 +145,23 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   crc32(generation seed / lung id)); E and q0 log-uniform in fixed boxes; position classes by weights;
   "lateral_up" = the side that puts this lung up (left lung up = gravity −x). `predict_command` gives the
   `main_predict.py` command of a run (lung_collapse).
-- **Fast model only**: since eurelaps_lung 0.5.0 a config may give the airway / vessel trees a material of their
-  own (the accurate model: conforming mesh with tagged tets, or a per-tet stiffness fraction). The features, the
-  mirror and the residual know none of it, so `data/static.require_fast` refuses such a lung (prepare, generator
-  worker, StaticStore). Lifting it needs structure features and the structures in `CollapseResidual` (which takes
-  `structure_fraction`, not `structure_materials`).
+- **Fast and fraction models** (2026-12-16): since eurelaps_lung 0.5.0 a config may give the airway / vessel trees
+  a material of their own: as a per-tet stiffness factor on the standard mesh (`fraction`, eurelaps_lung's
+  prediction preset with the trees, the Slicer extension's Accurate) or as tets of their own on a refined mesh
+  (`conforming`). `data/static.require_supported` takes fast and fraction and refuses conforming (prepare,
+  generator worker, StaticStore, inference; `CollapseResidual` has no `structure_materials`). A fraction lung:
+  `DatasetConfig.model` "fraction" puts the trees as `inputs.<tree>` and eurelaps_lung's preset
+  (`predict.structure_overrides`: x100, 3.5 mm) before the dataset's overrides; `tet_scale_of` = eurelaps_lung's
+  `fraction_scale` on the solver option the FEM uses, stored in static.npz (version 2: `tet_scale`,
+  `node_log_stiffness` = log of the volume-weighted mean around a node, `edge_log_stiffness` = log of the mean of
+  the tets holding the edge; a version-1 file loads as ones / zeros); features v2 add them. The mirror: the
+  factors are per tet, unchanged by the reflection, but eurelaps_lung would rasterise the trees' surfaces onto
+  the mirrored mesh (wrong tets), so `StaticStore.residual` gives `CollapseResidual` the original's factors
+  (`tet_scale`, added to eurelaps_lung 2026-12-16; `tests/test_fraction.py`: mirrored = original to 1e-15). The
+  fast and fraction setups share `fem/setup/` in eurelaps_lung: a fraction dataset has its own `setups_dir` and
+  `output_dir` (`*_fraction.json`), never the 10 mm ones. Prediction with a fraction surrogate
+  (`inference/predict.py`: `model` still refused) and the evaluation against `fitE_frac100` / `loo_frac100b`:
+  to do (NEXT.md phase 2).
 - **Physics loss and inverted tets**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`); it is skipped
   and counted (`skipped_graphs`), the `admissibility` term (det F only, always finite) brings it back.
 - **float32**: the residual of a FEM state in float32 is 1.3e-6 mm (Jacobi-scaled), float64 9.7e-7 mm. Two float32
