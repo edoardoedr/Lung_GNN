@@ -34,10 +34,17 @@ python scripts/prepare_status.py $G/lungs --dataset luna16
 python scripts/qc_lungs.py --lungs "$G/lungs/luna16_*" --setups $G/fem_setups --csv $G/qc_luna16.csv
 ```
 
-- [ ] Paste the three outputs (and `$G/qc_luna16.csv` if asked): Claude adds the LUNA16 exclusions to
-      `configs/train/base_luna16.json`. Then commit on the Mac and step 0.
+- [x] Done 2026-12-16: 33 LUNA16 lungs excluded in `configs/train/base_luna16.json` (results/RESULTS.md). Commit
+      on the Mac and step 0.
 
 ### 1.2 The two trainings, at the same time (~16 h)
+
+exp2's physics residuals (~1900 lungs mirrored, ~32 MB each) live in RAM, 256 on the GPU
+(`data.residual_device_cache`): about 60-65 GB of RAM for exp2 alone. Check first (paste if `available` < ~80 GB):
+
+```bash
+free -g; cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+```
 
 ```bash
 nohup python main_train.py --config configs/train/exp1_luna16.json > $G/runs/exp1_luna16.out 2>&1 &

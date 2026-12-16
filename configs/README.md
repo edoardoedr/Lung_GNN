@@ -65,6 +65,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.loader_workers` | 4 | DataLoader processes |
 | `data.curriculum` | null | source `loads`: `{"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}` |
 | `data.normaliser_frames` | 2000 | frames for the normalisation statistics |
+| `data.residual_device_cache` | 256 | FEM residuals (physics loss and metrics) kept on the GPU, the last used (LRU); each is built once in RAM and copied to the GPU on use (~32 MB, mostly the wall grid: ~1900 residuals for IDC + LUNA16 mirrored would be 60 GB). null = all on the GPU |
 | `features.version` | 1 | FeatureSpec (`data/features.py`): 1; 2 = 1 + `stiffness` on nodes and edges (log of the fraction model's per-tet factor around the node / on the edge; 0 for a fast lung): the fraction-model trainings |
 | `model` | mgn_torch | `{"type", "params"}` (below) |
 | `loss.terms` | data_mse | list of `{"type", "weight", "params"}`; weight a number or `{"schedule": "linear", "from", "to", "epochs": [a, b]}` / `{"schedule": "step", "epochs", "values"}` |

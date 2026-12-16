@@ -297,6 +297,7 @@ class DataConfig:
     loader_workers: int = 4
     curriculum: dict | None = None      # source "loads": {"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}
     normaliser_frames: int = 2000       # frames used to fit the normalisation statistics
+    residual_device_cache: int | None = 256   # physics residuals kept on the GPU (LRU, ~32 MB each); the rest in RAM
 
     def __post_init__(self):
         if self.source not in ("online", "cache", "loads"):

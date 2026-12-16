@@ -162,6 +162,12 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   `output_dir` (`*_fraction.json`), never the 10 mm ones. Prediction with a fraction surrogate
   (`inference/predict.py`: `model` still refused) and the evaluation against `fitE_frac100` / `loo_frac100b`:
   to do (NEXT.md phase 2).
+- **Residuals in RAM** (2026-12-16): a `CollapseResidual` is ~32 MB (the wall grid, 7.8 M floats); IDC + LUNA16
+  mirrored is ~1900 of them (60 GB). The training's `StaticStore(folders, device_residuals=data.residual_device_cache)`
+  builds each once on the CPU and copies it to the GPU on use (`to_device`: a copy of the eurelaps_lung objects
+  with their tensors moved), the last N kept there (LRU); `jacobi` takes the caller's `barrier_floor` so it reuses
+  that residual. The evaluations keep `None` (built on the device). Test: `test_losses.test_residual_device_cache`
+  (mps or cuda).
 - **Physics loss and inverted tets**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`); it is skipped
   and counted (`skipped_graphs`), the `admissibility` term (det F only, always finite) brings it back.
 - **float32**: the residual of a FEM state in float32 is 1.3e-6 mm (Jacobi-scaled), float64 9.7e-7 mm. Two float32

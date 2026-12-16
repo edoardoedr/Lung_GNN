@@ -78,7 +78,7 @@ def build_data(cfg, run_dir, normaliser_state=None):
     log.info("lungs: %d (%d patients) -> train %d, val %d", len(folders), len({m["patient_id"] for m in meta.values()}),
              len(train), len(val))
     gen, gen_raw = generation_settings(cfg)
-    store = StaticStore(folders)
+    store = StaticStore(folders, d.residual_device_cache)
     phi = {k: json.loads((v / "prepare_report.json").read_text()).get("phi", 0.0) for k, v in folders.items()}
 
     cache, pool = None, None

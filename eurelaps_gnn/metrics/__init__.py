@@ -96,6 +96,7 @@ class PhysicsResidualMetric(Metric):
                     out["mean_mm"].append(float("nan"))
                     continue
                 R = res.residual(Ug.detach().to(dt), info.q_tri, info.load.nu, info.body, info.body_direction.numpy())
-                r = R[res.free] / self.store.jacobi(info.key, info.load.nu, self.device, dt)[res.free]
+                r = R[res.free] / self.store.jacobi(info.key, info.load.nu, self.device, dt,
+                                                          self.params.barrier_floor)[res.free]
             out["mean_mm"].append(float(r.norm(dim=1).mean()))
         return out

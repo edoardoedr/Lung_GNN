@@ -167,5 +167,39 @@ def test_composite_with_balancer():
     return "softadapt lambda %.3f / %.3f" % lam
 
 
+def _accelerator():
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return None
+
+
+def test_residual_device_cache():
+    """Residuals built in RAM and copied to the device (StaticStore device_residuals, LRU) = built on the device."""
+    dev = _accelerator()
+    if dev is None:
+        return "SKIP no cuda / mps"
+    b, direct = _setup()
+    lungs = direct.folders
+    lru = StaticStore(lungs, device_residuals=1)
+    bb = b.to(dev, torch.float32)
+    vals = []
+    for store in (direct, lru):
+        term = LOSSES.build({"type": "physics_residual"}, store=store, device=dev, dtype=torch.float32)
+        U = (bb.y + 0.02 * torch.randn(bb.y.shape, generator=torch.Generator().manual_seed(0)).to(dev))
+        U = U.masked_fill(bb.clamped[:, None], 0.0).requires_grad_(True)
+        v, logs = term(U, bb)
+        v.backward()
+        vals.append((float(v), U.grad.detach().cpu(), logs["residual_mm"]))
+    assert abs(vals[0][0] - vals[1][0]) <= 1e-5 * abs(vals[0][0]), vals
+    assert torch.allclose(vals[0][1], vals[1][1], rtol=1e-4, atol=1e-9)
+    assert len(lru._on_device) == 1 and len(lru._residual) == 2          # two lungs in RAM, the last on the device
+    r = next(iter(lru._on_device.values()))
+    assert r.wall.c.device.type == dev and r.fem.device.type == dev
+    assert next(iter(lru._residual.values())).wall.c.device.type == "cpu"
+    return "%s: loss %.6g = %.6g, residual %.3g mm" % (dev, vals[0][0], vals[1][0], vals[1][2])
+
+
 if __name__ == "__main__":
     helpers.run(globals())

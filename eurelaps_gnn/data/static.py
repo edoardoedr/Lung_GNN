@@ -1,6 +1,8 @@
 """Prepared lungs in memory: static.npz -> LungStatic (once per process), their mirrored copies, and the
 FEM residual of each (eurelaps_lung.fem.torch_physics.CollapseResidual, for the physics losses and metrics)."""
 
+import collections
+import copy
 import dataclasses
 import glob
 import json
@@ -151,12 +153,46 @@ def tet_scale_of(cfg, problem):
     return scale
 
 
-class StaticStore:
-    """The lungs of a process by (lung_id, mirrored), and their FEM residuals by device / dtype."""
+def to_device(obj, device, _memo=None):
+    """A copy of a CollapseResidual (or any eurelaps_lung object: TorchFEM, TorchWallField, ...) with its tensors on
+    `device`: tensors moved, torch.device attributes replaced, eurelaps_lung objects, dicts, lists and tuples copied
+    and walked; everything else shared (floats, numpy arrays, options). The copy computes what a residual built on
+    the device computes (tests/test_losses.py)."""
+    memo = {} if _memo is None else _memo
+    if id(obj) in memo:
+        return memo[id(obj)]
+    if isinstance(obj, torch.Tensor):
+        out = obj.to(device, non_blocking=True)
+    elif isinstance(obj, torch.device):
+        out = torch.device(device)
+    elif isinstance(obj, dict):
+        out = {k: to_device(v, device, memo) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        out = type(obj)(to_device(v, device, memo) for v in obj)
+    elif type(obj).__module__.startswith("eurelaps_lung") and hasattr(obj, "__dict__"):
+        out = copy.copy(obj)
+        memo[id(obj)] = out
+        for k, v in vars(obj).items():
+            setattr(out, k, to_device(v, device, memo))
+        return out
+    else:
+        out = obj
+    memo[id(obj)] = out
+    return out
 
-    def __init__(self, folders):
+
+class StaticStore:
+    """The lungs of a process by (lung_id, mirrored), and their FEM residuals by device / dtype.
+
+    device_residuals: None = every residual built on its device and kept there (the evaluations: a few lungs);
+    N = residuals built once on the CPU (RAM) and copied to the device on use, the last N used kept there (LRU).
+    A training on ~1000 lungs, mirrored, needs ~1900 residuals of ~32 MB (the wall grid): 60 GB on the GPU otherwise."""
+
+    def __init__(self, folders, device_residuals=None):
         self.folders = {k: Path(v) for k, v in folders.items()}
         self._static, self._residual, self._jacobi, self._cfg = {}, {}, {}, {}
+        self.device_residuals = device_residuals
+        self._on_device = collections.OrderedDict()
 
     def __contains__(self, lung_id):
         return lung_id in self.folders
@@ -191,6 +227,15 @@ class StaticStore:
         """CollapseResidual of a lung (cached per key, device, dtype, barrier_floor). The fraction model's stiffness
         factors are given (static.npz tet_scale): eurelaps_lung would compute them from the trees' surfaces, which
         are not where a mirrored lung is."""
+        if self.device_residuals is not None and torch.device(device).type != "cpu":
+            dk = (tuple(key), str(device), dtype, barrier_floor)
+            if dk in self._on_device:
+                self._on_device.move_to_end(dk)
+            else:
+                self._on_device[dk] = to_device(self.residual(key, "cpu", dtype, barrier_floor), device)
+                while len(self._on_device) > max(int(self.device_residuals), 1):
+                    self._on_device.popitem(last=False)
+            return self._on_device[dk]
         ck = (tuple(key), str(device), dtype, barrier_floor)
         if ck not in self._residual:
             from eurelaps_lung.fem.torch_physics import CollapseResidual
@@ -204,9 +249,10 @@ class StaticStore:
                 **kw)
         return self._residual[ck]
 
-    def jacobi(self, key, nu, device="cpu", dtype=torch.float32):
-        """(n, 3) diagonal stiffness at rest (R / jacobi = mm), cached per key and nu."""
+    def jacobi(self, key, nu, device="cpu", dtype=torch.float32, barrier_floor=None):
+        """(n, 3) diagonal stiffness at rest (R / jacobi = mm), cached per key and nu. barrier_floor: the caller's,
+        so the residual it already holds is used (at rest the barrier is off: the value does not depend on it)."""
         ck = (tuple(key), round(float(nu), 9), str(device), dtype)
         if ck not in self._jacobi:
-            self._jacobi[ck] = self.residual(key, device, dtype).jacobi_scale(float(nu)).detach()
+            self._jacobi[ck] = self.residual(key, device, dtype, barrier_floor).jacobi_scale(float(nu)).detach()
         return self._jacobi[ck]

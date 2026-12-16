@@ -58,7 +58,7 @@ class PhysicsResidual(_PerGraph):
             R = res.residual(Ug.to(dt), info.q_tri, nu, info.body, info.body_direction.numpy())
             r = R[res.free]
             if self.params.scaling == "jacobi":
-                r = r / self.store.jacobi(info.key, nu, self.device, dt)[res.free]
+                r = r / self.store.jacobi(info.key, nu, self.device, dt, getattr(self.params, "barrier_floor", None))[res.free]
             losses.append((r ** 2).sum(dim=1).mean() / self.params.scale_mm ** 2)
             with torch.no_grad():
                 r_mm.append(float(r.norm(dim=1).mean()))
