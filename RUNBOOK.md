@@ -268,13 +268,15 @@ python scripts/tree_volume.py --summary $OUT
 
 - [ ] Paste the summary (and attach `tree_volume_cuts.csv`): the cuts are chosen to span the cohort's fits
       (tree % 1.6-6.4, median 3.9; fit / whole 0.83), then a `*_fraction_g<N>.json` per cut.
+- [x] Pasted (2026-12-17, 113 lungs): median g4 1.35, g6 3.3, g8 4.8, g10 5.6, whole 6.2 %. Decision (user):
+      g4, g6, g8; whole dropped.
 
-### 2.4 Every training lung, two tree variants: `_g6` (cut at 6 generations) and `_whole` (lung ids `..._<side>_g6` / `_whole`)
+### 2.4 Every training lung, three tree variants: g4, g6, g8 (lung ids `..._<side>_g4` / `_g6` / `_g8`)
 
 ```bash
 rm -rf $G/lungs_fraction/spie_aapm_CT-Training-BE001_{left,right} $G/fem_setups_fraction/spie_aapm_CT-Training-BE001_{left,right}   # the test, before the variants
-nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction{,_whole}.json \
-  configs/datasets/luna16_fraction{,_whole}.json --workers 4 > $G/prepare_fraction.log 2>&1 &
+nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction{,_g4,_g8}.json \
+  configs/datasets/luna16_fraction{,_g4,_g8}.json --workers 4 > $G/prepare_fraction.log 2>&1 &
 python scripts/prepare_status.py $G/lungs_fraction --watch 600
 ```
 

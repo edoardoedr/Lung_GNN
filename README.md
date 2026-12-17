@@ -44,11 +44,11 @@ pip install -e ".[physicsnemo]"   # only where PhysicsNeMo 2.3.0 runs (torch >= 
 python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}.json --workers 8  # public CTs
 python main_prepare.py --config configs/datasets/idc_spie_aapm.json --lungs CT-Training-BE001   # one patient
 python main_prepare.py --config configs/datasets/cohort_v3.json            # the 16 patients, as test lungs
-python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction{,_whole}.json --workers 6
-    # the fraction model (trees x100, 3.5 mm; dataset key "model") in two tree variants (key "variant", in the
-    # lung ids, not in the patient): g6 = VeScan's trees cut at 6 generations, whole = the whole trees;
+python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction{,_g4,_g8}.json --workers 6
+    # the fraction model (trees x100, 3.5 mm; dataset key "model") in three tree variants (key "variant", in
+    # the lung ids, not in the patient): VeScan's trees cut at 4, 6, 8 generations (g4, g6 = *_fraction.json, g8);
     # lungs_fraction/ and fem_setups_fraction/ (the 10 mm data untouched); luna16_fraction*.json the same,
-    # cohort_fraction.json the cohort's own trees
+    # cohort_fraction.json the fits' trees
     # console: one line per lung ([k/N] lung ok / FAILED <step>: <error>, ETA); the rest in
     # <output_dir>/_prepare/<dataset>/logs/{prepare.log, lungs/<lung_id>.log} (--verbose: on the console too)
     # --workers N: N lungs at a time, a process each (mostly single-core CPU work; ~2 GB of memory each)

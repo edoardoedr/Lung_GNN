@@ -1,0 +1,12 @@
+{
+  "_comment": "The fraction model with VeScan's trees cut at 8 generations (folder <centerlines>_g8); otherwise as idc_spie_aapm_fraction.json (g6). Lung ids <name>_<patient>_<side>_g8.",
+  "extends": "idc_spie_aapm_fraction.json",
+  "variant": "g8",
+  "surfaces": {
+    "structures": {
+      "airways": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_spie_aapm_lung_ct_challenge_thalweg_wall_2026-12_g8/{patient}/final_export_airways/clipped_surface.vtk",
+      "arteries": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_spie_aapm_lung_ct_challenge_thalweg_wall_2026-12_g8/{patient}/final_export_artery/clipped_surface.vtk",
+      "veins": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_spie_aapm_lung_ct_challenge_thalweg_wall_2026-12_g8/{patient}/final_export_veins/clipped_surface.vtk"
+    }
+  }
+}

@@ -597,6 +597,15 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 - Decision (user, 2026-12-17): the public fraction lungs in two tree variants, `g6` (VeScan cut at 6) and `whole`
   (TotalSegmentator's); new dataset key `variant` (in the lung ids, not in patient_id: same split);
   `*_fraction.json` = g6, `*_fraction_whole.json` = whole.
+- 2.3e (2026-12-17), VeScan cuts on the public lungs (first 20 patients per dataset, both lungs, 10 mm setups;
+  113 lungs with every set; g12 not in the output), tree % p5 / p25 / p50 / p75 / p95, veins mL median, volume /
+  whole median: whole 4.80 / 5.49 / 6.22 / 6.92 / 7.87, 48.8, 1.00; g4 0.90 / 1.12 / 1.35 / 1.67 / 2.63, 14.1,
+  0.22; g6 2.29 / 2.80 / 3.29 / 3.74 / 5.16, 25.8, 0.52; g8 3.70 / 4.24 / 4.84 / 5.58 / 6.81, 37.0, 0.79; g10
+  4.35 / 4.95 / 5.62 / 6.30 / 7.56, 43.8, 0.92. BE001 (g6 1.9-2.4 %) was at the low end of g6. The cohort's fits
+  (1.6-6.4 %, median 3.9, 0.83 x whole) sit between g6 and g8 in %, at g8 in the ratio to the whole trees.
+- Decision (user, 2026-12-17): three variants g4, g6, g8 (together 0.9-6.8 %: the cohort's fits but patient_2);
+  whole dropped (overlaps g8 / g10; the rule's trees are cut). `*_fraction_g4.json`, `*_fraction.json` (g6),
+  `*_fraction_g8.json`; the `*_fraction_whole.json` removed.
 - Cohort fraction lungs prepared again with the fits' trees (2026-12-17 16:00, 16/16 ok in 1:10, 4 workers; same
   nodes, rho, phi as the first prepare). Touched tets per lung = tree_volume's "fit" on all 16 (karl01 17.3,
   karl19 4.3, patient_2 0.2 %, ...): the lungs have the fits' trees.
