@@ -202,13 +202,39 @@ Then, if the whole trees are well above 5 % and gen 6 below: VeScan's clip at 7 
 copy of its results folder (`cp -r $C /tmp/BE001_gen7`, a config with that `results_root_dir`, `max_generations` 7,
 stages clip only), and the same command with `--trees gen7:...` / `--trees gen8:...`.
 
-- [ ] Paste the lines: the cut whose tree % sits at the cohort's median (~5 %) is the one for every public lung.
+- [x] Pasted (2026-12-17): BE001 whole 6.2 %, gen6 2.4 / 1.9 %. Decision (user): two variants, whole and g6.
+      BUT the 2.3 cohort lungs had the wrong trees (the configs' whole `lung_<tree>.vtk`, not the fits'
+      `trees_inflated_fitE_v4`): the cohort's 0.2-8 % above is of those trees. Fixed in `cohort_fraction.json`.
 
-### 2.4 Every training lung (after 2.2 says it is worth it)
+### 2.3d The cohort with the fits' trees (after `git pull`)
+
+The fits' trees against the whole ones, on each cohort lung's 3.5 mm mesh (no prepare needed):
 
 ```bash
-nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction.json \
-  configs/datasets/luna16_fraction.json --workers 4 > $G/prepare_fraction.log 2>&1 &
+for p in karl01 karl02 karl04 karl06 karl08 karl10 karl17 karl18 karl19 karl20 karl23 karl24 patient_1 patient_2 patient_3 patient_10; do
+  case $p in karl*) D=HD;; *) D=CZ;; esac
+  R=/home/jovyan/Dataset_Lungs/${D}_dataset; T=$R/trees_inflated_fitE_v4/$p; S=$R/vtk_surfaces_$D/$p
+  python scripts/tree_volume.py $R/FEM_v4_vessels_$D/$p \
+    --trees fit:$T/airways_inflated.vtk,$T/arteries_inflated.vtk,$T/veins_inflated.vtk \
+    --trees whole:$S/lung_airways.vtk,$S/lung_arteries.vtk,$S/lung_veins.vtk
+done 2>&1 | grep -v Warning
+```
+
+Then the cohort lungs again with the fits' trees:
+
+```bash
+rm -rf $G/lungs_test_fraction
+python main_prepare.py --config configs/datasets/cohort_fraction.json --workers 4
+```
+
+- [ ] Paste the tree_volume lines and the prepare summary.
+
+### 2.4 Every training lung, two tree variants: `_g6` (cut at 6 generations) and `_whole` (lung ids `..._<side>_g6` / `_whole`)
+
+```bash
+rm -rf $G/lungs_fraction/spie_aapm_CT-Training-BE001_{left,right} $G/fem_setups_fraction/spie_aapm_CT-Training-BE001_{left,right}   # the test, before the variants
+nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,anti_pd1}_fraction{,_whole}.json \
+  configs/datasets/luna16_fraction{,_whole}.json --workers 4 > $G/prepare_fraction.log 2>&1 &
 python scripts/prepare_status.py $G/lungs_fraction --watch 600
 ```
 

@@ -1,5 +1,5 @@
 {
-  "_comment": "The 16 cohort patients as TEST lungs of the fraction model (3.5 mm + trees x100), from the setups of lung_collapse's fraction reference (FEM_v4_vessels_{HD,CZ}: fitE_frac100 / loo_frac100b, rules_fraction.json; their fem/setup is the 3.5 mm mesh). TO CHECK on the server: each folder has fem/setup/problem.npz at 3.5 mm with a wall field. Steps [] : the setups are used as they are, never rebuilt. Keys: configs/README.md",
+  "_comment": "The 16 cohort patients as TEST lungs of the fraction model (3.5 mm + trees x100), from the setups of lung_collapse's fraction reference (FEM_v4_vessels_{HD,CZ}: fitE_frac100 / loo_frac100b, rules_fraction.json; their fem/setup is the 3.5 mm mesh). The trees are the fits' (lung_collapse scripts/make_tree_configs.py: <D>_dataset/trees_inflated_fitE_v4/<p>/<tree>_inflated.vtk, cut at 6 generations on the pneumothorax CT and mapped to the inflated lung), given as inputs.<tree> after the model's (which would take the config's inputs.structures, the whole lung_<tree>.vtk: 2026-12-17, the first prepare did). Steps []: the setups are used as they are, never rebuilt. Keys: configs/README.md",
   "extends": "cohort_v3.json",
   "model": "fraction",
   "sources": [
@@ -8,7 +8,10 @@
         "/home/jovyan/Lung_project/lung_collapse/configs/karl*.json"
       ],
       "overrides": [
-        "output_dir=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v4_vessels_HD/{patient}"
+        "output_dir=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v4_vessels_HD/{patient}",
+        "inputs.airways=/home/jovyan/Dataset_Lungs/HD_dataset/trees_inflated_fitE_v4/{patient}/airways_inflated.vtk",
+        "inputs.arteries=/home/jovyan/Dataset_Lungs/HD_dataset/trees_inflated_fitE_v4/{patient}/arteries_inflated.vtk",
+        "inputs.veins=/home/jovyan/Dataset_Lungs/HD_dataset/trees_inflated_fitE_v4/{patient}/veins_inflated.vtk"
       ],
       "steps": []
     },
@@ -17,7 +20,10 @@
         "/home/jovyan/Lung_project/lung_collapse/configs/patient_*.json"
       ],
       "overrides": [
-        "output_dir=/home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v4_vessels_CZ/{patient}"
+        "output_dir=/home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v4_vessels_CZ/{patient}",
+        "inputs.airways=/home/jovyan/Dataset_Lungs/CZ_dataset/trees_inflated_fitE_v4/{patient}/airways_inflated.vtk",
+        "inputs.arteries=/home/jovyan/Dataset_Lungs/CZ_dataset/trees_inflated_fitE_v4/{patient}/arteries_inflated.vtk",
+        "inputs.veins=/home/jovyan/Dataset_Lungs/CZ_dataset/trees_inflated_fitE_v4/{patient}/veins_inflated.vtk"
       ],
       "steps": []
     }

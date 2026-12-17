@@ -31,7 +31,7 @@ def main(argv=None):
     datasets = [load(DatasetConfig, c, a.set)[:2] for c in a.config]   # every config checked before the first lung
     n_done = n_failed = 0
     for ds, raw in datasets:
-        run_dir = ds.path(ds.output_dir) / "_prepare" / ds.name
+        run_dir = ds.path(ds.output_dir) / "_prepare" / ds.run_name
         start(run_dir, "prepare", raw, brief=not a.verbose)
         done, failed = prepare.run(ds, a.lungs, run_dir, a.workers)
         n_done, n_failed = n_done + len(done), n_failed + len(failed)

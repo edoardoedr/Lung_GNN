@@ -567,6 +567,26 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
   without patient_2 1.9-8.1 %). BE001 cut at 6 generations: left 59.0 / 2.38, right 25.6 / 1.91: half the cohort's
   median, at its low end (karl19). One public patient: the cut is chosen on the tree volume (RUNBOOK 2.3c,
   `scripts/tree_volume.py`: tree sets compared on the same mesh), not on the generation count alone.
+- 2.3c (2026-12-17), BE001 on its 3.5 mm meshes, trees mL / % (airways, arteries, veins mL): left whole 153.8 /
+  6.21 (40.1, 57.9, 55.9), gen6 59.0 / 2.38 (22.6, 26.8, 9.7); right whole 83.3 / 6.22 (23.3, 29.7, 30.3), gen6
+  25.6 / 1.91 (8.0, 16.7, 0.9). The whole trees sit in the cohort's upper half; the cut at 6 removes 83-97 % of
+  the veins (probably their generations counted from the virtual root, `add_virtual_root_for_veins`: to check).
+- The cohort's tree % against its measured collapse (the fraction fits' target): Pearson -0.93 (Spearman -0.92;
+  -0.89 without patient_2): karl18 8.1 % / 30 %, karl17 6.8 / 21, karl01 6.3 / 29 ... karl19 1.9 / 61, patient_2
+  0.2 / 85. The collapse is data, not a model output: the trees were segmented on the collapsed CT, where the more
+  collapsed the lung the fewer vessels are seen (patient_2: almost none). The cohort's tree volume follows the
+  collapse; a new patient's trees (inflated CT) do not. A question for lung_collapse (the fraction rule was fitted
+  on these trees); for the GNN: the training lungs must span the tree volumes it will be given (cohort 0.2-8 %).
+- **Correction (2026-12-17):** the 2.3 cohort lungs, and so the cohort's tree % and the correlation above, had the
+  wrong trees: `cohort_fraction.json` let the model take the configs' `inputs.structures` (the whole
+  `vtk_surfaces_*/<p>/lung_<tree>.vtk`), while the fits fitE_frac100 have `trees_inflated_fitE_v4/<p>/<tree>_inflated.vtk`
+  (lung_collapse `scripts/make_tree_configs.py`: cut at 6 generations, mapped to the inflated lung). Fixed (the
+  fits' trees as inputs.<tree> in the sources' overrides); the fits' tree % to measure (RUNBOOK 2.3d), the cohort
+  lungs to prepare again. The reading "segmented on the collapsed CT" holds only if those whole trees come from the
+  pneumothorax CT (patient_2's 0.2 % suggests so): to check.
+- Decision (user, 2026-12-17): the public fraction lungs in two tree variants, `g6` (VeScan cut at 6) and `whole`
+  (TotalSegmentator's); new dataset key `variant` (in the lung ids, not in patient_id: same split);
+  `*_fraction.json` = g6, `*_fraction_whole.json` = whole.
 
 ## Generation throughput (server)
 

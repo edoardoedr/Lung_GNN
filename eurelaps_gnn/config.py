@@ -491,10 +491,22 @@ class DatasetConfig:
     tags: dict = field(default_factory=dict)       # tag -> lung or patient ids: written in prepare_report.json
     model: str = "fast"                 # eurelaps_lung model: fast (the lung alone) | fraction (the trees as a per-tet
                                         # stiffness, its preset: 3.5 mm, x100; inputs.<tree> = the trees' files)
+    variant: str = ""                   # appended to the lung ids ("<name>_<patient>[_<side>]_<variant>") and to the
+                                        # prepare's folder, not to patient_id / dataset: variants of a patient (other
+                                        # trees, ...) are other lungs of the same patient (same split)
     base_dir: Path = field(default=None, init=False, compare=False)
 
     def path(self, p):
         return resolve(self.base_dir, p)
+
+    def lung_id(self, *parts):
+        """The id of a lung: the dataset's name, the parts (patient, side), the variant."""
+        return "_".join([self.name] + list(parts) + ([self.variant] if self.variant else []))
+
+    @property
+    def run_name(self):
+        """The prepare's folder name under <output_dir>/_prepare/."""
+        return self.name + ("_" + self.variant if self.variant else "")
 
     def tags_of(self, lung_id, patient):
         """The tags of a lung (its id or its patient's in the tag's list), sorted."""
@@ -505,6 +517,8 @@ class DatasetConfig:
             raise ValueError("kind: eurelaps_configs | surfaces")
         if self.model not in ("fast", "fraction"):
             raise ValueError("model: fast | fraction (the conforming model is not covered by the GNN)")
+        if not isinstance(self.variant, str) or not all(c.isalnum() or c in "-." for c in self.variant):
+            raise ValueError("variant: letters, digits, '-' or '.' (it goes into the lung ids)")
         if isinstance(self.tags, dict):                # "_" keys are comments, as everywhere
             self.tags = {t: ids for t, ids in self.tags.items() if not t.startswith("_")}
         if not isinstance(self.tags, dict) or not all(

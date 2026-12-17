@@ -316,10 +316,10 @@ def run_configs(ds, only, run_dir=None, workers=1):
             log.warning("no config matches %s", src.configs)
         for f in files:
             patient = json.loads(Path(f).read_text())["patient"]
-            lung_id = "%s_%s" % (ds.name, patient)
+            lung_id = ds.lung_id(patient)
             if not only or lung_id in only or patient in only:
                 tasks.append((lung_id, config_lung, (ds, src, f, patient, lung_id)))
-    return run_lungs(ds.name, tasks, run_dir, workers)
+    return run_lungs(ds.run_name, tasks, run_dir, workers)
 
 
 def run(ds, only=None, run_dir=None, workers=1):

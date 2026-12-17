@@ -170,7 +170,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   the mirrored mesh (wrong tets), so `StaticStore.residual` gives `CollapseResidual` the original's factors
   (`tet_scale`, added to eurelaps_lung 2026-12-16; `tests/test_fraction.py`: mirrored = original to 1e-15). The
   fast and fraction setups share `fem/setup/` in eurelaps_lung: a fraction dataset has its own `setups_dir` and
-  `output_dir` (`*_fraction.json`), never the 10 mm ones. Prediction with a fraction surrogate
+  `output_dir` (`*_fraction.json`), never the 10 mm ones. The public fraction lungs come in two tree variants (2026-12-17, user): `g6` (VeScan's trees cut at 6 generations, `surfaces.structures` absolute with `{patient}`) and `whole` (`*_fraction_whole.json`); `DatasetConfig.variant` goes into the lung ids, not into patient_id (same split). The cohort's fraction lungs take the fits' trees (`trees_inflated_fitE_v4`), not the configs' `inputs.structures`. Prediction with a fraction surrogate
   (`inference/predict.py`: `model` still refused) and the evaluation against `fitE_frac100` / `loo_frac100b`:
   to do (NEXT.md phase 2).
 - **Residuals in RAM** (2026-12-16): a `CollapseResidual` is ~32 MB (the wall grid, 7.8 M floats); IDC + LUNA16

@@ -75,6 +75,21 @@ def test_config_checks():
             pass
 
 
+def test_variant():
+    """A variant goes into the lung ids and the prepare's folder, not into the patient (same split)."""
+    from eurelaps_gnn.config import DatasetConfig, build
+    ds = build(DatasetConfig, dict(name="pub", variant="g6"), "ds")
+    assert (ds.lung_id("P1", "left"), ds.run_name) == ("pub_P1_left_g6", "pub_g6")
+    ds = build(DatasetConfig, dict(name="pub"), "ds")
+    assert (ds.lung_id("P1", "left"), ds.run_name) == ("pub_P1_left", "pub")
+    for bad in ("a b", "a_b", "x/y"):
+        try:
+            build(DatasetConfig, dict(name="pub", variant=bad), "ds")
+            raise AssertionError("accepted variant %r" % bad)
+        except ValueError:
+            pass
+
+
 def test_structure_files():
     """A tree path: relative = in the patient's surface folder, absolute with {patient} = elsewhere (VeScan's cut trees)."""
     from eurelaps_gnn.prepare.surfaces import structure_files

@@ -102,7 +102,7 @@ def lungs_of(ds):
     dirs = sorted({Path(d) for pat in s.patients for d in glob.glob(str(root / pat)) if Path(d).is_dir()})
     if not dirs:
         log.warning("no patient folder matches %s in %s", s.patients, root)
-    return [("%s_%s_%s" % (ds.name, d.name, side), d.name, side, d) for d in dirs for side in s.sides]
+    return [(ds.lung_id(d.name, side), d.name, side, d) for d in dirs for side in s.sides]
 
 
 def closings(s):
@@ -201,4 +201,4 @@ def run(ds, only, run_dir=None, workers=1):
     from . import run_lungs
     items = [x for x in lungs_of(ds) if not only or x[0] in only or x[1] in only]
     tasks = [(lung_id, surface_lung, (ds, lung_id, patient, side, pdir)) for lung_id, patient, side, pdir in items]
-    return run_lungs(ds.name, tasks, run_dir, workers)
+    return run_lungs(ds.run_name, tasks, run_dir, workers)
