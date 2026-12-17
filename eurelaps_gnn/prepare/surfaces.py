@@ -89,6 +89,12 @@ def lung_config(template, patient_dir, setup, inflated, structures, ct, name):
     return raw
 
 
+def structure_files(structures, patient_dir, patient):
+    """{tree: absolute path}: "{patient}" replaced; a relative path is in the patient's surface folder (an
+    absolute one elsewhere, e.g. VeScan's cut trees: <results>/{patient}/final_export_<tree>/clipped_surface.vtk)."""
+    return {k: str(Path(patient_dir) / f.replace("{patient}", patient)) for k, f in structures.items()}
+
+
 def lungs_of(ds):
     """[(lung_id, patient, side, patient_dir)] of a kind-"surfaces" dataset, sorted."""
     s = ds.surfaces
@@ -152,14 +158,15 @@ def surface_lung(ds, lung_id, patient, side, pdir):
     ct = ds.path(s.ct.replace("{patient}", patient)) if s.ct else None
     if ct is not None and not ct.is_file():
         raise FileNotFoundError("CT missing: %s" % ct)
-    for k, f in s.structures.items():
-        if not (pdir / f).is_file():
-            raise FileNotFoundError("%s missing: %s" % (k, pdir / f))
+    structures = structure_files(s.structures, pdir, patient)
+    for k, f in structures.items():
+        if not Path(f).is_file():
+            raise FileNotFoundError("%s missing: %s" % (k, f))
     setup.mkdir(parents=True, exist_ok=True)
     cfg_file = setup / "eurelaps_config.json"
-    raw = lung_config(ds.path(s.template), pdir, setup, lung, s.structures, ct, "%s_%s" % (patient, side))
+    raw = lung_config(ds.path(s.template), pdir, setup, lung, structures, ct, "%s_%s" % (patient, side))
     cfg_file.write_text(json.dumps(raw, indent=2))
-    ov = model_overrides(ds.model, s.structures) + [o.replace("{patient}", patient).replace("{side}", side)
+    ov = model_overrides(ds.model, structures) + [o.replace("{patient}", patient).replace("{side}", side)
                                                      for o in s.overrides]
     cfg = load_config(cfg_file, ov)
     tries, rejected = closings(s), []

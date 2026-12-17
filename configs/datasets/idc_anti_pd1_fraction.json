@@ -1,11 +1,16 @@
 {
-  "_comment": "The fraction model (2026-12-16; eurelaps_lung predict.MODEL_PRESETS 'fraction', the Slicer extension's Accurate): airways, arteries, veins (this dataset's lung_<tree>.vtk) as a stiffness factor per tet, x100, on the 3.5 mm mesh. Same lung ids as the 10 mm dataset, other folders (lungs_fraction, fem_setups_fraction): the 10 mm data are not touched. The overrides replace the parent's (its fem_setup.mesh_size_mm=10.0 would beat the preset's 3.5). Keys: configs/README.md",
+  "_comment": "The fraction model (2026-12-16; eurelaps_lung predict.MODEL_PRESETS 'fraction', the Slicer extension's Accurate): airways, arteries, veins as a stiffness factor per tet, x100, on the 3.5 mm mesh. The trees are VeScan's cut trees (thalweg wall, clip max_generations 6 as the cohort's trees of fitE_frac100 / rules_fraction.json; 2026-12-17: the whole TotalSegmentator trees stiffened 31 % of the tets and blocked the collapse), not this dataset's lung_<tree>.vtk; the hilum is where each trunk enters the lung, kept by the cut. Same lung ids as the 10 mm dataset, other folders (lungs_fraction, fem_setups_fraction): the 10 mm data are not touched. The overrides replace the parent's (its fem_setup.mesh_size_mm=10.0 would beat the preset's 3.5). Keys: configs/README.md",
   "extends": "idc_anti_pd1.json",
   "model": "fraction",
   "surfaces": {
     "overrides": [
       "physics.emphysema=false"
     ],
+    "structures": {
+      "airways": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_anti_pd_1_lung_thalweg_wall_2026-12/{patient}/final_export_airways/clipped_surface.vtk",
+      "arteries": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_anti_pd_1_lung_thalweg_wall_2026-12/{patient}/final_export_artery/clipped_surface.vtk",
+      "veins": "/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_anti_pd_1_lung_thalweg_wall_2026-12/{patient}/final_export_veins/clipped_surface.vtk"
+    },
     "setups_dir": "/home/jovyan/Dataset_Lungs/GNN/fem_setups_fraction"
   },
   "output_dir": "/home/jovyan/Dataset_Lungs/GNN/lungs_fraction"

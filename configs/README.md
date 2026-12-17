@@ -158,7 +158,7 @@ impossible to point one at them.
 | `surfaces.ct` | null | the CT, `{patient}` replaced (the `ct` step: density, LAA%-950 → barrier φ) |
 | `surfaces.sides` | [left, right] | the lungs of each patient |
 | `surfaces.lobes` | TotalSegmentator names | `{left: [...], right: [...]}`: the lobe surfaces whose union is the lung |
-| `surfaces.structures` | airways, arteries, veins | the trees (hilum, clamp) |
+| `surfaces.structures` | airways, arteries, veins | the trees (hilum, clamp; for model fraction also the stiffened trees): {tree: file}, relative = in the patient's surface folder, absolute with `{patient}` replaced = elsewhere (the `*_fraction.json`: VeScan's trees cut at 6 generations, `<results>/{patient}/final_export_<tree>/clipped_surface.vtk`) |
 | `surfaces.template` | (required) | eurelaps_lung config of a new patient (`lung_collapse/configs/templates/new_patient.json`: inflated lung only, mesh 10 mm) |
 | `surfaces.overrides` | [] | `--set` on it, `{patient}` / `{side}` replaced (`physics.emphysema` is required by the barrier) |
 | `surfaces.setups_dir` | (required) | `<setups_dir>/<lung_id>/`: merged surface + `merge.json`, `eurelaps_config.json`, the eurelaps_lung output (ct, geometry, hilum, fem/setup); reused when present |

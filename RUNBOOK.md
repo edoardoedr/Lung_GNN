@@ -131,7 +131,29 @@ nohup python main_generate.py --config configs/generate_fraction.json --lungs "$
 python scripts/cache_status.py $G/cache/gen_fraction_test2 --watch 300
 ```
 
-- [ ] Paste cache_status (40 runs): volume ratio p5/50/95 to cover ~0.15-0.85, failures by q0 (q0 > 1.5 is new ground).
+- [x] Pasted (2026-12-17): 40/40 ok, but volume ratio 0.42/0.72/0.93 and J_min median 0.20 (barrier floor): the
+      whole TotalSegmentator trees (31 % of the tets stiffened) block the collapse. The cohort's trees are cut at 6
+      generations.
+
+### 2.2c The trees cut at 6 generations (as the cohort's), same 2 lungs again
+
+1. VeScan (VESCAN_develop, user): in `configs/thalweg/{spie_aapm_lung_ct_challenge,nsclc_radiogenomics,anti_pd_1_lung,luna16}_wall_2026-12_config.json`
+   `clip.max_generations` 6 and only the `clip` stage true (as HD / CZ); run them (`main_thalweg.py --config ... --jobs N`).
+   It rewrites `cut_centerline.vtk` / `clipped_surface.vtk` (copy the 8-generation ones first if you want them).
+   The `*_fraction.json` now read `<centerlines_..._thalweg_wall_2026-12>/{patient}/final_export_<tree>/clipped_surface.vtk`.
+2. After `git pull`, the test lung again from scratch, and the generation:
+
+```bash
+rm -rf $G/lungs_fraction/spie_aapm_CT-Training-BE001_* $G/fem_setups_fraction/spie_aapm_CT-Training-BE001_* $G/cache/gen_fraction_test2
+python main_prepare.py --config configs/datasets/idc_spie_aapm_fraction.json --lungs CT-Training-BE001 --workers 2
+grep -h '"stiffened_tets"\|"tets"' $G/lungs_fraction/spie_aapm_CT-Training-BE001_*/prepare_report.json
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/spie_aapm_CT-Training-BE001_*" \
+  --cache $G/cache --generation gen_fraction_test3 --target 20 --workers 2 --device cuda > $G/gen_fraction_test3.log 2>&1 &
+python scripts/cache_status.py $G/cache/gen_fraction_test3 --watch 300
+```
+
+- [ ] Paste the prepare lines (stiffened tets: 31.5 % with the whole trees) and cache_status: volume ratio p5/50/95
+      towards ~0.15-0.85, J_min median above the floor.
 
 ### 2.3 The cohort as fraction test lungs
 

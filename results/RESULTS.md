@@ -542,6 +542,12 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 - Decision (user: as much variability as possible): `generate_fraction.json` q0 [0.1, 3.0] (fast [0.1, 1.5]: ~1.8x
   the fast maximum; here ~3x the fraction maximum), E [40, 16000]. Log-uniform: a third of the runs above q0 1.0;
   the ramp lam = k/10 keeps each run's mild frames. To check on gen_fraction_test2 (RUNBOOK 2.2b).
+- gen_fraction_test2: no failure, but the collapse stops (volume ratio 0.42 / 0.72 / 0.93, J_min median at the
+  barrier floor). Cause: the public fraction lungs had the whole TotalSegmentator trees, the cohort's (fitE_frac100,
+  the rule) are cut at 6 generations (VeScan thalweg wall, `clip.max_generations` 6). Decision (user, 2026-12-17):
+  the public trees cut at 6 generations as well; `surfaces.structures` takes `{patient}` in absolute paths, the
+  `*_fraction.json` read VeScan's `clipped_surface.vtk`; the hilum (where each trunk enters the lung) is kept by the
+  cut. Again on BE001: RUNBOOK 2.2c.
 
 ## Generation throughput (server)
 
@@ -550,6 +556,7 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 | gen_v1 (IDC public lungs) | about 1700 runs/h | no training in parallel (user, 2026-12-15) |
 | gen_cohort_v1 (cohort) | 354 runs/h | trainings in parallel; larger lungs; 6 workers |
 | gen_fraction_test (2026-12-17 11:10; BE001 left 8118 / right 5675 nodes, 3.5 mm + trees x100, generate.json's law) | 982 runs/h (2 workers, cuda, eval_v3 beside it); 20 / 20 ok, no failure at any q0 | solve of an ok run p5/50/95 4/5/10 s, max 11. **Final volume ratio p5/50/95 0.56 / 0.79 / 0.92** (fast law on the cohort 0.16 / 0.54 / 0.84): with the trees the same q0 box collapses far less (median 21 % against 46 %); J_min 0.19 / 0.35 / 0.79 |
+| gen_fraction_test2 (2026-12-17 11:21; BE001 left / right, `generate_fraction.json`: E [40, 16000], q0 [0.1, 3.0]) | 889 runs/h (2 workers, cuda); 40 / 40 ok, no failure at any q0 (8 runs above 1.5) | solve p5/50/95 4/7/11 s, max 16. **Final volume ratio p5/50/95 0.42 / 0.72 / 0.93**; J_min 0.19 / 0.20 / 0.76: half the runs reach the barrier floor (J ≈ φ 0.19) while the lung keeps 72 % of its volume. The cohort's fraction fits reach 50-85 % collapse at q0 0.5-1.05; BE001 stays above 58 % volume up to q0 3 (2 lungs, 40 runs) |
 | gen_v1, `luna16_*` (2026-12-16 08:32) | 3171 runs/h overall, 3294 in the last 10 min (8 workers, ~410/h each) | no training in parallel after exp3; solve of an ok run p5/50/95 4/7/17 s, max 70 |
 
 LUNA16 generation into gen_v1, `cache_status --lungs 'luna16_*' --target 50` (2026-12-16 08:32:38, 7:05:22 from the first run):

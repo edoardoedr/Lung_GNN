@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -72,6 +73,16 @@ def test_config_checks():
             raise AssertionError("accepted: %s" % bad)
         except ValueError:
             pass
+
+
+def test_structure_files():
+    """A tree path: relative = in the patient's surface folder, absolute with {patient} = elsewhere (VeScan's cut trees)."""
+    from eurelaps_gnn.prepare.surfaces import structure_files
+    got = structure_files({"airways": "lung_airways.vtk",
+                           "arteries": "/data/cl/{patient}/final_export_artery/clipped_surface.vtk"},
+                          Path("/data/surf/P7"), "P7")
+    assert got == {"airways": "/data/surf/P7/lung_airways.vtk",
+                   "arteries": "/data/cl/P7/final_export_artery/clipped_surface.vtk"}, got
 
 
 def test_surfaces_dataset():
