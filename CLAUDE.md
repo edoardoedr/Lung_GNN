@@ -58,6 +58,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 python main_prepare.py --config configs/datasets/<d>.json [more] [--workers N] [--lungs ID ...] [--verbose]   # a line per lung
 python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all] [--dataset NAME]                # a prepare's progress, from another terminal
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
+python scripts/tree_volume.py SETUP_DIR --trees NAME:AIRWAYS,ARTERIES,VEINS [--trees ...]   # tree volume in a lung's mesh (fraction model), tree sets compared
 python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python scripts/cache_status.py CACHE/GENERATION [--watch S] [--lungs GLOB] [--target N]                   # a generation's runs, throughput, failures

@@ -554,6 +554,19 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 - gen_fraction_test3 (same seeds): volume ratio 0.26 / 0.55 / 0.88, the median as the fast law's; the cut trees
   give the collapse back. p5 0.26 = 74 % collapse (cohort up to 85 %: patient_2). J_min median at the floor
   (φ 0.19): the barrier holds the most compressed region, part of the calibrated model.
+- Cohort fraction prepare (2.3, 2026-12-17 13:04, 16/16 ok in 2:05, 4 workers; the setups of FEM_v4_vessels as
+  they are): 66.5-266.6 k tets. Stiffened tets (scale > 1) %: patient_2 0.1, karl19 6.6, karl10 9.3, patient_1 12.3,
+  karl20 13.4, karl04 14.4, karl02 14.4, patient_10 15.3, karl08 19.5, karl23 19.9, patient_3 21.2, karl18 21.3,
+  karl24 24.7, karl17 24.8, karl06 25.0, karl01 25.3 (median 17.4); BE001 cut at 6 generations 10.5 / 8.2, whole
+  31.5. A count of touched tets depends on the mesh (cohort lungs 1.5-6x BE001's tets): the tree volume fraction
+  (sum (scale - 1) / 99 x V over the lung volume) is the comparable number (RUNBOOK 2.3b).
+- Tree volume in the lung (2.3b, 2026-12-17), trees mL / % of the lung: cohort karl18 153.7 / 8.13, karl17 204.8 /
+  6.77, karl06 204.0 / 6.70, karl01 131.3 / 6.30, karl08 218.5 / 6.02, patient_3 158.8 / 5.88, karl24 125.2 / 5.83,
+  karl23 130.8 / 5.12, karl02 246.6 / 5.04, karl04 251.5 / 4.69, patient_10 176.7 / 4.48, karl20 103.5 / 4.25,
+  patient_1 85.2 / 3.11, karl10 82.3 / 3.00, karl19 41.4 / 1.94, patient_2 11.6 / 0.22 (median 142 mL / 5.08 %;
+  without patient_2 1.9-8.1 %). BE001 cut at 6 generations: left 59.0 / 2.38, right 25.6 / 1.91: half the cohort's
+  median, at its low end (karl19). One public patient: the cut is chosen on the tree volume (RUNBOOK 2.3c,
+  `scripts/tree_volume.py`: tree sets compared on the same mesh), not on the generation count alone.
 
 ## Generation throughput (server)
 

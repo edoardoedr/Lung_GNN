@@ -167,6 +167,43 @@ for f in $G/lungs_test_fraction/*/prepare_report.json; do echo "$(basename $(dir
 - [ ] Paste the counts, the prepare summary (16 lungs, the setups used as they are) and the stiffened tets per
       lung (BE001 with the cut trees: 10.5 % left, 8.2 % right).
 
+### 2.3b Tree volume in the lung: cohort against BE001 (the cut at 6 generations)
+
+```bash
+python - <<'EOF'
+import glob, numpy as np
+G = "/home/jovyan/Dataset_Lungs/GNN"
+for f in sorted(glob.glob(G + "/lungs_test_fraction/*/static.npz") + glob.glob(G + "/lungs_fraction/*BE001*/static.npz")):
+    z = np.load(f); X, T, s = z["pos"].astype(float), z["tets"], z["tet_scale"].astype(float)
+    V = np.abs(np.linalg.det(np.stack([X[T[:, k]] - X[T[:, 0]] for k in (1, 2, 3)], axis=2))) / 6
+    frac = ((s - 1) / 99 * V).sum() / V.sum()
+    print("%-40s lung %6.0f mL  trees %5.1f mL  %5.2f %%  mean scale %5.2f  touched %4.1f %%"
+          % (f.split("/")[-2], V.sum() / 1e3, frac * V.sum() / 1e3, 100 * frac, (s * V).sum() / V.sum(), 100 * (s > 1).mean()))
+EOF
+```
+
+- [x] Pasted (2026-12-17): cohort median 5.1 % (1.9-8.1 without patient_2, 0.2), BE001 cut at 6: 2.4 / 1.9 %.
+
+### 2.3c Which cut gives the cohort's tree volume (BE001, same mesh; `scripts/tree_volume.py`, after `git pull`)
+
+The whole TotalSegmentator trees (no VeScan needed) and the cut at 6, on BE001 left's 3.5 mm mesh:
+
+```bash
+S=/home/jovyan/Dataset_Lungs/IDC_dataset/vtk_surfaces_spie_aapm_lung_ct_challenge/CT-Training-BE001
+C=/home/jovyan/Dataset_Lungs/IDC_dataset/centerlines_spie_aapm_lung_ct_challenge_thalweg_wall_2026-12/CT-Training-BE001
+for side in left right; do
+python scripts/tree_volume.py $G/fem_setups_fraction/spie_aapm_CT-Training-BE001_$side \
+  --trees whole:$S/lung_airways.vtk,$S/lung_arteries.vtk,$S/lung_veins.vtk \
+  --trees gen6:$C/final_export_airways/clipped_surface.vtk,$C/final_export_artery/clipped_surface.vtk,$C/final_export_veins/clipped_surface.vtk
+done
+```
+
+Then, if the whole trees are well above 5 % and gen 6 below: VeScan's clip at 7 and 8 on BE001 only, each into a
+copy of its results folder (`cp -r $C /tmp/BE001_gen7`, a config with that `results_root_dir`, `max_generations` 7,
+stages clip only), and the same command with `--trees gen7:...` / `--trees gen8:...`.
+
+- [ ] Paste the lines: the cut whose tree % sits at the cohort's median (~5 %) is the one for every public lung.
+
 ### 2.4 Every training lung (after 2.2 says it is worth it)
 
 ```bash
