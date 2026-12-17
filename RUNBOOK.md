@@ -227,7 +227,47 @@ rm -rf $G/lungs_test_fraction
 python main_prepare.py --config configs/datasets/cohort_fraction.json --workers 4
 ```
 
-- [ ] Paste the tree_volume lines and the prepare summary.
+- [x] tree_volume pasted (2026-12-17): the fits' trees median 3.9 % (1.6-6.4; patient_2 0.3), 0.83 x the whole.
+- [x] The cohort prepare again (2026-12-17 16:00, 16/16 ok in 1:10). Check that it took the fits' trees: the touched
+      % must be tree_volume's "fit" (karl01 17.3, karl19 4.3, karl06 13.7; the whole trees gave 25.3, 6.6, 25.0):
+      checked 2026-12-17: all 16 as the fits'.
+
+```bash
+for f in $G/lungs_test_fraction/*/prepare_report.json; do python -c "
+import json; r=json.load(open('$f')); print('%-20s touched %5.1f %%' % ('$f'.split('/')[-2], 100*r['stiffened_tets']/r['tets']))"; done
+```
+
+### 2.3e Tree volume of each VeScan cut, on a sample of public lungs (after `git pull`)
+
+VeScan's cuts in folders next to the g6 one: `<centerlines_..._thalweg_wall_2026-12>_g<N>/<patient>/final_export_*/clipped_surface.vtk`
+(g6 = the folder without suffix; change `CUTS` and `cut_dir` if yours differ). On the 10 mm setups (`fem_setups/`:
+the % depends little on the mesh), the first 20 patients of each dataset, both lungs, ~1-2 h (nohup):
+
+```bash
+CUTS="g4 g6 g8 g10 g12"; OUT=$G/tree_volume_cuts.csv; rm -f $OUT
+cut_dir() { [ $2 = g6 ] && echo $1 || echo ${1}_$2; }
+run() {   # gnn dataset name, surfaces root, centerlines root
+  for p in $(ls $2 | head -20); do for side in left right; do
+    d=$G/fem_setups/${1}_${p}_${side}; [ -f $d/fem/setup/problem.npz ] || continue
+    args="--trees whole:$2/$p/lung_airways.vtk,$2/$p/lung_arteries.vtk,$2/$p/lung_veins.vtk"
+    for g in $CUTS; do C=$(cut_dir $3 $g)/$p
+      args="$args --trees $g:$C/final_export_airways/clipped_surface.vtk,$C/final_export_artery/clipped_surface.vtk,$C/final_export_veins/clipped_surface.vtk"
+    done
+    python scripts/tree_volume.py $d $args --skip-missing --csv $OUT
+  done; done
+}
+I=/home/jovyan/Dataset_Lungs/IDC_dataset; L=/home/jovyan/Dataset_Lungs/Luna16_dataset
+(
+run anti_pd1  $I/vtk_surfaces_anti_pd_1_lung              $I/centerlines_anti_pd_1_lung_thalweg_wall_2026-12
+run nsclc_rg  $I/vtk_surfaces_nsclc_radiogenomics         $I/centerlines_nsclc_radiogenomics_thalweg_wall_2026-12
+run spie_aapm $I/vtk_surfaces_spie_aapm_lung_ct_challenge $I/centerlines_spie_aapm_lung_ct_challenge_thalweg_wall_2026-12
+run luna16    $L/vtk_surfaces_Luna16                      $L/centerlines_Luna16_thalweg_wall_2026-12
+) > $G/tree_volume_cuts.log 2>&1
+python scripts/tree_volume.py --summary $OUT
+```
+
+- [ ] Paste the summary (and attach `tree_volume_cuts.csv`): the cuts are chosen to span the cohort's fits
+      (tree % 1.6-6.4, median 3.9; fit / whole 0.83), then a `*_fraction_g<N>.json` per cut.
 
 ### 2.4 Every training lung, two tree variants: `_g6` (cut at 6 generations) and `_whole` (lung ids `..._<side>_g6` / `_whole`)
 

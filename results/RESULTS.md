@@ -584,9 +584,22 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
   fits' trees as inputs.<tree> in the sources' overrides); the fits' tree % to measure (RUNBOOK 2.3d), the cohort
   lungs to prepare again. The reading "segmented on the collapsed CT" holds only if those whole trees come from the
   pneumothorax CT (patient_2's 0.2 % suggests so): to check.
+- 2.3d (2026-12-17), the fits' trees (`trees_inflated_fitE_v4`) on each cohort lung's 3.5 mm mesh, mL / %:
+  karl18 121.1 / 6.40, karl17 167.7 / 5.54, patient_3 145.4 / 5.38, karl01 105.1 / 5.05, karl08 174.0 / 4.80,
+  karl23 121.9 / 4.77, karl24 102.2 / 4.76, karl04 210.9 / 3.93, karl06 118.4 / 3.89, karl02 184.3 / 3.77,
+  patient_10 147.9 / 3.75, karl20 88.7 / 3.64, patient_1 94.9 / 3.46, karl10 77.6 / 2.83, karl19 33.7 / 1.58,
+  patient_2 13.6 / 0.26: **median 3.9 %** (1.6-6.4 without patient_2). Fit / whole volume 0.58-1.17, median 0.83:
+  in the cohort the cut at 6 removes ~17 % of the volume (veins kept: e.g. karl01 32.9 of 44.5 mL); on BE001 it
+  removes 62-69 % (veins 9.7 of 55.9, 0.9 of 30.3). The same "6 generations" is not the same tree on the two
+  pipelines' centrelines (the cohort's: collapsed anatomy, `configs/thalweg/collapsed/`; the veins' virtual root):
+  to look at in VeScan. Against the collapse: Pearson -0.87 (-0.76 without patient_2), as with the whole trees.
+  BE001's variants bracket the cohort: g6 1.9-2.4 %, whole 6.2 %, cohort median 3.9 %.
 - Decision (user, 2026-12-17): the public fraction lungs in two tree variants, `g6` (VeScan cut at 6) and `whole`
   (TotalSegmentator's); new dataset key `variant` (in the lung ids, not in patient_id: same split);
   `*_fraction.json` = g6, `*_fraction_whole.json` = whole.
+- Cohort fraction lungs prepared again with the fits' trees (2026-12-17 16:00, 16/16 ok in 1:10, 4 workers; same
+  nodes, rho, phi as the first prepare). Touched tets per lung = tree_volume's "fit" on all 16 (karl01 17.3,
+  karl19 4.3, patient_2 0.2 %, ...): the lungs have the fits' trees.
 
 ## Generation throughput (server)
 
