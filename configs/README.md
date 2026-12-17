@@ -14,8 +14,8 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `frames` | 10 | load ramp lam = k / frames, k = 1..frames; each frame a sample |
 | `max_solve_s` | 60 | `solver.max_solve_s` of every frame (`generate_fraction.json`: 600, the 3.5 mm mesh) |
 | `seed` | 0 | scrambling of the Sobol sequences (with the lung id) |
-| `sampling.E_Pa` | [160, 16000] | log-uniform E [Pa] at the lung's tissue density (200 kg/m³) → s_g = ρ̄gL/E |
-| `sampling.q0` | [0.1, 1.5] | log-uniform q0 = p0/E (provisional) |
+| `sampling.E_Pa` | [160, 16000] | log-uniform E [Pa] at the lung's tissue density (200 kg/m³) → s_g = ρ̄gL/E (`generate_fraction.json`: [40, 16000]) |
+| `sampling.q0` | [0.1, 1.5] | log-uniform q0 = p0/E (`generate_fraction.json`: [0.1, 3.0], calibrated on the cohort's fraction fits) |
 | `sampling.reference` | "supine" | position of the CT (a name or [x, y, z] LPS) |
 | `sampling.collapse` | {supine 0.5, lateral_up 0.3, cone 0.2} | weights of the collapse positions: supine, prone, lateral_up / lateral_down (this lung up / down), cone |
 | `sampling.cone_deg` | 30 | "cone": uniform on a cap of this angle around supine or lateral_up |

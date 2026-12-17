@@ -1,5 +1,9 @@
 {
-  "_comment": "The generation law of the fraction model: generate.json's, a longer solve allowed (3.5 mm, ~20-50x the tets). [decide after gen_fraction_test] the q0 box: the trees stiffen the lung (eurelaps_lung's E at a given collapse is about half the fast one), so the same q0 collapses less; read the volume ratio percentiles of cache_status on the test generation first. Changing anything here = a new generation name. Keys: configs/README.md",
+  "_comment": "The generation law of the fraction model: generate.json's, a longer solve allowed (3.5 mm, ~20-50x the tets) and wider load boxes calibrated on the cohort (2026-12-17, user: as much variability as possible). The cohort's fraction fits (fitE_frac100, loo_frac100b) need q0 0.23-1.05 for 20-85 % collapse (fast fits 0.13-0.83) and E 50-15970 Pa (fast 160-15855); the test generation with the fast boxes collapsed far less (volume ratio p5/50/95 0.56/0.79/0.92 against 0.16/0.54/0.84). q0 up to 3.0 (about 3x the cohort's maximum: a third of the log-uniform runs above 1.0; the frame ramp lam = k/10 still gives every run's mild frames), E down to 40. Changing anything here = a new generation name. Keys: configs/README.md",
   "extends": "generate.json",
-  "max_solve_s": 600
+  "max_solve_s": 600,
+  "sampling": {
+    "E_Pa": [40, 16000],
+    "q0": [0.1, 3.0]
+  }
 }

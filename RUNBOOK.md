@@ -120,6 +120,19 @@ python scripts/cache_status.py $G/cache/gen_fraction_test --watch 300
 - [ ] Paste cache_status at the end (runs/h, solve time, failures by q0, volume ratio p5/50/95): this decides
       the runs per lung, the q0 box of `generate_fraction.json` and whether the 3.5 mm graphs fit the GPU.
 
+### 2.2b The fraction law calibrated on the cohort (q0 0.1-3.0, E 40-16000), same 2 lungs
+
+The first test (fast boxes) collapsed too little (volume ratio p5/50/95 0.56/0.79/0.92). After `git pull`:
+
+```bash
+rm -rf $G/cache/gen_fraction_test
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/spie_aapm_CT-Training-BE001_*" \
+  --cache $G/cache --generation gen_fraction_test2 --target 20 --workers 2 --device cuda > $G/gen_fraction_test2.log 2>&1 &
+python scripts/cache_status.py $G/cache/gen_fraction_test2 --watch 300
+```
+
+- [ ] Paste cache_status (40 runs): volume ratio p5/50/95 to cover ~0.15-0.85, failures by q0 (q0 > 1.5 is new ground).
+
 ### 2.3 The cohort as fraction test lungs
 
 ```bash

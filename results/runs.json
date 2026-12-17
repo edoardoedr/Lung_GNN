@@ -3,7 +3,8 @@
   "files": [
     "csv/results_v2.csv",
     "csv/results_v2_exp3.csv",
-    "csv/results_luna16.csv"
+    "csv/results_luna16.csv",
+    "csv/results_v3.csv"
   ],
   "reference_lungs": [
     "cohort_karl01", "cohort_karl02", "cohort_karl04", "cohort_karl06", "cohort_karl08", "cohort_karl17",

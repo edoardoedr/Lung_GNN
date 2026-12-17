@@ -24,7 +24,8 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
   `python3 scripts/results_tables.py`: it rewrites `results/PER_PATIENT.md` (every patient / lung per run, with
   mean ± SD (median) over all and over the 12 reference patients) and the **final table** of RESULTS.md (between
   `<!-- final-table -->` markers: model, data, loss, mirror, |GNN − FEM| points and ASSD on val and cohort, ASSD
-  to the real lung of the GNN and of the FEM; references FEM fast / fraction on the 12). Never edit those two
+  to the real lung of the GNN and of the FEM, the cohort columns on the 12 reference patients and on all 16; references
+  FEM fast / fraction on the 12). Never edit those two
   by hand; then comment the new rows in RESULTS.md as before.
 - **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
 - The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity

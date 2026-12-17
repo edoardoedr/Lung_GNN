@@ -82,18 +82,23 @@ def real_cells(per, lungs):
 
 def final_table(cfg, data):
     ref = cfg["reference_lungs"]
-    out = ["| Model | Data | Loss | Mirror | Val \\|GNN − FEM\\| points | Cohort \\|GNN − FEM\\| points "
-           "| Val \\|GNN − FEM\\| ASSD | Cohort \\|GNN − FEM\\| ASSD | ASSD GNN vs real (cohort) "
-           "| ASSD FEM vs real (cohort) |", "|" + "---|" * 10]
+    alln = sorted({l for (r, k), per in data.items() if k in ("fem", "real") for l in per})   # every cohort lung
+    out = ["| Model | Data | Loss | Mirror | Val \\|GNN − FEM\\| points | Cohort %d \\|GNN − FEM\\| points "
+           "| Val \\|GNN − FEM\\| ASSD | Cohort %d \\|GNN − FEM\\| ASSD | ASSD GNN vs real (cohort %d) "
+           "| ASSD FEM vs real (cohort %d) | Cohort %d \\|GNN − FEM\\| points | Cohort %d \\|GNN − FEM\\| ASSD "
+           "| ASSD GNN vs real (cohort %d) | ASSD FEM vs real (cohort %d) |" % ((len(ref),) * 4 + (len(alln),) * 4),
+           "|" + "---|" * 14]
     for m in cfg["runs"]:
         run = m["run"]
         val, fem = data.get((run, "val"), {}), data.get((run, "fem"), {})
         fem_ref = [fem[l] for l in ref if l in fem]
         g, f = real_cells(data.get((run, "real"), {}), ref)
+        ga, fa = real_cells(data.get((run, "real"), {}), alln)
         out.append("| %s |" % " | ".join([
             run, m["data"], m["loss"], m["mirror"],
             ms([v["points"] for v in val.values()]), ms([v["points"] for v in fem_ref]),
-            ms([v["assd"] for v in val.values()]), ms([v["assd"] for v in fem_ref]), g, f]))
+            ms([v["assd"] for v in val.values()]), ms([v["assd"] for v in fem_ref]), g, f,
+            ms([v["points"] for v in fem.values()]), ms([v["assd"] for v in fem.values()]), ga, fa]))
     out += ["", "References, FEM against the real lungs on the same %d patients (ASSD, mean (median)):" % len(ref), "",
             "| FEM | at the patient's fitted loads | forward, leave-one-out |", "|---|---|---|"]
     out += ["| %s | %s | %s |" % (r["fem"], r["fit"], r["loo"]) for r in cfg["fem_references"]]
