@@ -90,7 +90,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data_mse` | scale_mm 10, surface_weight 1 |
 | `physics_residual` | scaling jacobi \| none, scale_mm 10, barrier_floor 1e-3, dtype null |
 | `admissibility` | margin 0.01 |
-| metrics | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (barrier_floor 1e-3) |
+| metrics | `nodal_error`, `collapse_percent_error`, `surface_distance` (ASSD of the predicted vs the FEM's deformed surface, mm), `admissibility`, `physics_residual` (barrier_floor 1e-3) |
 
 ### Loss balancers (`loss.balance.type`)
 
@@ -137,7 +137,7 @@ impossible to point one at them.
 | `cache.max_runs_per_lung`, `cache.until` | null | only the first k runs of each lung / those finished before a time |
 | `generate` | ../generate.json | the settings of that generation (checked against its generation.json) |
 | `max_frames` | null | a random subset (`seed`) of the frames; null: all |
-| `metrics` | [collapse_percent_error, admissibility] | per-frame metrics besides the nodal error (`physics_residual` too, slower) |
+| `metrics` | [collapse_percent_error, admissibility] (val.json, cohort_fem.json: + surface_distance) | per-frame metrics besides the nodal error (`physics_residual` too, slower) |
 | `device`, `threads` | null, null | null: cuda > mps > cpu; CPUs / 4 |
 | `batch_graphs`, `loader_workers` | 16, 4 | |
 | `allow_training_patients` | false | a test lung of a run's training patient (its split.json) is an error |

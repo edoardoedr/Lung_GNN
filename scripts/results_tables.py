@@ -1,0 +1,173 @@
+"""The final table and the per-patient tables, from the result CSVs pasted by the user (collect_results.py).
+
+    python scripts/results_tables.py [--config results/runs.json]
+
+Reads results/runs.json (the CSVs in results/csv/, in order: a later file replaces an earlier one for the same run
+and evaluation kind; the runs of the table; the cohort's reference patients), then writes
+    results/PER_PATIENT.md   per evaluation kind, a row per lung and a column per run (and the FEM's), with
+                             mean ± SD (median) over all lungs and over the reference patients
+    results/RESULTS.md       the final table, between the markers <!-- final-table --> and <!-- /final-table -->
+
+Evaluation kinds, from the eval name: val_* (val), cohort_fem_* (fem), cohort_real_fit_* (fit), cohort_real_* (real).
+Per lung: val / fem the nodal error |GNN - FEM| (err_mean) and, when evaluated, the surface ASSD GNN vs FEM
+(surface_distance_assd); real / fit the ASSD to the real collapsed lung (assd_mm) and the FEM's (loo_on003 / fitE_on003).
+Plain Python (no pandas): runs anywhere.
+"""
+
+import argparse
+import csv
+import json
+import math
+import statistics as st
+from pathlib import Path
+
+FEM_COL = {"real": "loo_on003_assd_mm", "fit": "fitE_on003_assd_mm"}
+
+
+def kind_of(name):
+    for prefix, k in (("val_", "val"), ("cohort_fem_", "fem"), ("cohort_real_fit_", "fit"), ("cohort_real_", "real")):
+        if name.startswith(prefix):
+            return k
+    return None
+
+
+def number(v):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def load(base, files):
+    """{(run, kind): {lung: {metric: value or None (failed)}}}, later files replacing earlier ones."""
+    data = {}
+    for f in files:
+        found = {}
+        with open(base / f, newline="") as fh:
+            for r in csv.DictReader(fh):
+                k = kind_of(r.get("eval") or "")
+                if k is None or r["table"] not in ("lung", "real"):
+                    continue
+                lung = r["lung_id"] + ("_mirrored" if r.get("mirrored") in ("1", "1.0") else "")
+                if k in ("val", "fem") and r["table"] == "lung":
+                    v = dict(points=number(r.get("err_mean")), assd=number(r.get("surface_distance_assd")))
+                elif k in ("real", "fit") and r["table"] == "real":
+                    v = dict(gnn=number(r.get("assd_mm")), fem=number(r.get(FEM_COL[k])), error=r.get("error") or "")
+                else:
+                    continue
+                found.setdefault((r["run"], k), {})[lung] = v
+        data.update(found)
+    return data
+
+
+def ms(vals, median=False):
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return ""
+    s = "%.2f" % st.mean(vals) + (" ± %.2f" % st.stdev(vals) if len(vals) > 1 else "")
+    return s + (" (%.2f)" % st.median(vals) if median else "")
+
+
+def real_cells(per, lungs):
+    """GNN and FEM ASSD to the real lung on the lungs the network reached (the FEM on the same lungs)."""
+    rows = [per[l] for l in lungs if l in per]
+    ok = [r for r in rows if r["gnn"] is not None and r["fem"] is not None]
+    g, f = ms([r["gnn"] for r in ok], True), ms([r["fem"] for r in ok], True)
+    if ok and len(ok) < len(lungs):
+        g += ", %d of %d reached" % (len(ok), len(lungs))
+        f += ", the same %d" % len(ok)
+    return g, f
+
+
+def final_table(cfg, data):
+    ref = cfg["reference_lungs"]
+    out = ["| Model | Data | Loss | Mirror | Val \\|GNN − FEM\\| points | Cohort \\|GNN − FEM\\| points "
+           "| Val \\|GNN − FEM\\| ASSD | Cohort \\|GNN − FEM\\| ASSD | ASSD GNN vs real (cohort) "
+           "| ASSD FEM vs real (cohort) |", "|" + "---|" * 10]
+    for m in cfg["runs"]:
+        run = m["run"]
+        val, fem = data.get((run, "val"), {}), data.get((run, "fem"), {})
+        fem_ref = [fem[l] for l in ref if l in fem]
+        g, f = real_cells(data.get((run, "real"), {}), ref)
+        out.append("| %s |" % " | ".join([
+            run, m["data"], m["loss"], m["mirror"],
+            ms([v["points"] for v in val.values()]), ms([v["points"] for v in fem_ref]),
+            ms([v["assd"] for v in val.values()]), ms([v["assd"] for v in fem_ref]), g, f]))
+    out += ["", "References, FEM against the real lungs on the same %d patients (ASSD, mean (median)):" % len(ref), "",
+            "| FEM | at the patient's fitted loads | forward, leave-one-out |", "|---|---|---|"]
+    out += ["| %s | %s | %s |" % (r["fem"], r["fit"], r["loo"]) for r in cfg["fem_references"]]
+    out += ["", "The networks at the fitted loads (same %d, GNN / FEM fitE_on003):" % len(ref), ""]
+    out += ["- %s: %s / %s" % ((m["run"],) + real_cells(data.get((m["run"], "fit"), {}), ref))
+            for m in cfg["runs"] if (m["run"], "fit") in data]
+    return "\n".join(out)
+
+
+def lung_table(title, runs, data, kind, metric, ref=None, fem=False):
+    lungs = sorted({l for r in runs for l in data.get((r, kind), {})})
+    if not lungs:
+        return ""
+    cols = list(runs) + (["FEM"] if fem else [])
+
+    def cell(r, l):
+        if r == "FEM":
+            vs = [data[(x, kind)][l]["fem"] for x in runs if l in data.get((x, kind), {})]
+            vs = [v for v in vs if v is not None]
+            return vs[0] if vs else None
+        v = data.get((r, kind), {}).get(l)
+        if v is None:
+            return None
+        if metric == "gnn" and v["gnn"] is None and v.get("error"):
+            return "fail"
+        return v[metric]
+
+    fmt = lambda v: "" if v is None else (v if isinstance(v, str) else "%.2f" % v)
+    out = ["### %s" % title, "", "| Lung | " + " | ".join(cols) + " |", "|" + "---|" * (len(cols) + 1)]
+    for l in lungs:
+        out.append("| %s | %s |" % (l.replace("cohort_", ""), " | ".join(fmt(cell(c, l)) for c in cols)))
+    nums = lambda c, ls: [x for x in (cell(c, l) for l in ls) if isinstance(x, float)]
+    out.append("| **mean ± SD (median), all** | %s |" % " | ".join(ms(nums(c, lungs), True) for c in cols))
+    if ref:
+        out.append("| **mean ± SD (median), the %d reference** | %s |" % (
+            len(ref), " | ".join(ms(nums(c, [l for l in lungs if l in ref]), True) for c in cols)))
+    if not any(isinstance(cell(c, l), float) for c in cols for l in lungs):
+        return ""
+    return "\n".join(out) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "results" / "runs.json"))
+    a = ap.parse_args()
+    path = Path(a.config)
+    cfg = json.loads(path.read_text())
+    base = path.parent
+    data = load(base, cfg["files"])
+    runs = [m["run"] for m in cfg["runs"]]
+    ref = set(cfg["reference_lungs"])
+    parts = ["# Per-patient results", "",
+             "Generated by `scripts/results_tables.py` from %s (do not edit by hand). [mm]; the reference patients "
+             "are those of the final table in RESULTS.md. \"fail\": the collapse %% not reached." % ", ".join(
+                 "`%s`" % f for f in cfg["files"]), ""]
+    for title, kind, metric, r, fem in (
+            ("Validation, |GNN − FEM| points (nodal error)", "val", "points", None, False),
+            ("Validation, |GNN − FEM| ASSD", "val", "assd", None, False),
+            ("Cohort, |GNN − FEM| points (nodal error)", "fem", "points", ref, False),
+            ("Cohort, |GNN − FEM| ASSD", "fem", "assd", ref, False),
+            ("Cohort, ASSD to the real lung, forward with the rule (loo_on003)", "real", "gnn", ref, True),
+            ("Cohort, ASSD to the real lung, at the fitted loads (fitE_on003)", "fit", "gnn", ref, True)):
+        t = lung_table(title, runs, data, kind, metric, r, fem)
+        if t:
+            parts.append(t)
+    (base / "PER_PATIENT.md").write_text("\n".join(parts))
+    res = base / "RESULTS.md"
+    text = res.read_text()
+    a_, b_ = "<!-- final-table -->", "<!-- /final-table -->"
+    if a_ in text and b_ in text:
+        i, j = text.index(a_) + len(a_), text.index(b_)
+        res.write_text(text[:i] + "\n" + final_table(cfg, data) + "\n" + text[j:])
+    print("written: %s, %s" % (base / "PER_PATIENT.md", res))
+
+
+if __name__ == "__main__":
+    main()

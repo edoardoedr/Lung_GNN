@@ -8,7 +8,8 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | [configs/README.md](configs/README.md) | every config key with meaning and default |
 | [NEXT.md](NEXT.md) | status, open decisions, to-do |
 | [RUNBOOK.md](RUNBOOK.md) | the server commands to run next, in order, ready to copy (keep it current) |
-| [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated) |
+| [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated); the final table at the top |
+| [results/PER_PATIENT.md](results/PER_PATIENT.md) | every patient's values per run (generated from `results/csv/`) |
 | `GNN_PLAN.md` in `../lung_collapse` | the plan: data, generator, features, models, losses, evaluation protocol, milestones (section numbers quoted in the code) |
 | this file | how to work here, environments, architecture, implementation notes |
 
@@ -18,6 +19,13 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 - **No commits unless asked.** The user commits themself.
 - Results the user pastes (train_status, main_evaluate, cache_status, ...) go into `results/RESULTS.md` (dated,
   newest first, the numbers as printed; the current picture at the top kept up to date).
+- **Every result CSV the user attaches** (collect_results.py `results_*.csv`, qc CSVs): copy it into `results/csv/`
+  (its own name), add it to `files` of `results/runs.json` (and any new run to `runs`: data, loss, mirror), then
+  `python3 scripts/results_tables.py`: it rewrites `results/PER_PATIENT.md` (every patient / lung per run, with
+  mean ± SD (median) over all and over the 12 reference patients) and the **final table** of RESULTS.md (between
+  `<!-- final-table -->` markers: model, data, loss, mirror, |GNN − FEM| points and ASSD on val and cohort, ASSD
+  to the real lung of the GNN and of the FEM; references FEM fast / fraction on the 12). Never edit those two
+  by hand; then comment the new rows in RESULTS.md as before.
 - **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
 - The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity
   functions, the physics losses its `CollapseResidual`. A physics change goes there (with its tests), and the
@@ -60,6 +68,7 @@ python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val
 python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}.json [--set k=v ...]   # runs vs FEM / vs the real lungs
 python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]       # every run on its own split
 python scripts/collect_results.py --eval EVAL_DIR --runs RUNS_DIR --names N [N ...] --out FILE.csv   # every result in one CSV (for RESULTS.md)
+python3 scripts/results_tables.py                                   # results/csv/* -> PER_PATIENT.md + the final table of RESULTS.md (Mac, plain Python)
 python scripts/export_model.py RUN_DIR [--check-lung LUNG_DIR]               # model file: plain torch + training ranges
 python main_predict.py --gnn MODEL --config PATIENT.json --collapse 40|target | --p0 300 [--frames N]   # prediction only
 /opt/miniconda3/envs/lungfem/bin/python tests/test_inference.py   # conversion, static in memory, predict end to end, evaluate

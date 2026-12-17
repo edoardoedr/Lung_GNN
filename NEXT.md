@@ -48,7 +48,10 @@ errors compare with the IDC runs on the same 1800 frames.
 | exp1_luna16 | `exp1_luna16.json` | data + mirror | do the geometries close the domain gap? (cohort vs FEM now 5.04 mm) |
 | exp2_luna16 | `exp2_luna16.json` | data + physics + mirror | the two strengths together: accuracy of the mirror, admissibility of the physics |
 
-- [ ] The two trainings (two at once, ~16 h), then `val.json` and the three cohort evaluations, `collect_results.py`.
+- [x] The two trainings, the four evaluations, `collect_results.py` (2026-12-17, RESULTS.md): exp1_luna16 the best
+      model (val 2.27 mm, cohort vs FEM 4.28, reaches patient_2); exp2_luna16 0.3-0.5 mm worse against the FEM, the
+      most admissible, the best against the real lungs (−0.38 mm vs FEM, CI including 0).
+- [ ] exp2's physics weight (user): keep λ 0.1, lower it (0.01-0.03), or ReLoBRaLo.
 - [ ] Then, if useful: learning curve on the patients (`train_patients` 120 / 250 / all), the generation to more
       runs per lung, exp2 with ReLoBRaLo or a λ_phys sweep.
 - [ ] patient_2 (86 % collapse, volume ratio 0.137, below the training's p5 0.16): widen the q0 box or declare it

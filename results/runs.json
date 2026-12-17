@@ -1,0 +1,29 @@
+{
+  "_comment": "Input of scripts/results_tables.py: the result CSVs pasted by the user (collect_results.py, kept in results/csv/), read in this order (a later file replaces an earlier one for the same run and evaluation kind), the runs of the final table (in table order) and the reference patients / FEM references of the cohort. Add a new CSV to files and a new run to runs, then run the script.",
+  "files": [
+    "csv/results_v2.csv",
+    "csv/results_v2_exp3.csv",
+    "csv/results_luna16.csv"
+  ],
+  "reference_lungs": [
+    "cohort_karl01", "cohort_karl02", "cohort_karl04", "cohort_karl06", "cohort_karl08", "cohort_karl17",
+    "cohort_karl19", "cohort_karl20", "cohort_karl24", "cohort_patient_1", "cohort_patient_10", "cohort_patient_3"
+  ],
+  "_reference_lungs": "the 12 cohort patients of the FEM fast / fraction comparison (the 16 without karl10, karl18, karl23, patient_2)",
+  "fem_references": [
+    {"fem": "fast (10 mm)", "fit": "fitE_on003 6.92 (6.23)", "loo": "loo_on003 7.16 (6.53)"},
+    {"fem": "fraction 100x (3.5 mm + trees)", "fit": "fitE_frac100 6.08 (5.89)", "loo": "loo_frac100b 6.52 (6.26)"}
+  ],
+  "runs": [
+    {"run": "exp1_lc10", "data": "IDC, 10 patients", "loss": "data", "mirror": "no"},
+    {"run": "exp1_lc20", "data": "IDC, 20 patients", "loss": "data", "mirror": "no"},
+    {"run": "exp1_lc40", "data": "IDC, 40 patients", "loss": "data", "mirror": "no"},
+    {"run": "exp1_v1", "data": "IDC, ~51 patients", "loss": "data", "mirror": "no"},
+    {"run": "exp1_adm_v1", "data": "IDC", "loss": "data + adm 0→0.1", "mirror": "no"},
+    {"run": "exp2_v1", "data": "IDC", "loss": "data + physics 0→0.1", "mirror": "no"},
+    {"run": "exp3_v1", "data": "IDC (no FEM data)", "loss": "physics 1 + adm 0.1", "mirror": "no"},
+    {"run": "exp1_mirror_v1", "data": "IDC", "loss": "data", "mirror": "yes"},
+    {"run": "exp1_luna16", "data": "IDC + LUNA16, ~480 patients", "loss": "data", "mirror": "yes"},
+    {"run": "exp2_luna16", "data": "IDC + LUNA16", "loss": "data + physics 0→0.1", "mirror": "yes"}
+  ]
+}

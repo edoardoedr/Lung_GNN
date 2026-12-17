@@ -52,8 +52,8 @@ nohup python main_train.py --config configs/train/exp2_luna16.json > $G/runs/exp
 python scripts/train_status.py $G/runs --watch 600
 ```
 
-- [ ] Both started (the first minutes: split, normaliser; `tail $G/runs/exp1_luna16.out`).
-- [ ] Both finished (train_status: 100 / 100). Paste train_status.
+- [x] Both started (the first minutes: split, normaliser; `tail $G/runs/exp1_luna16.out`).
+- [x] Both finished (train_status: 100 / 100). Paste train_status.
 
 A training stopped by mistake goes on with the same command plus `--resume`.
 
@@ -76,7 +76,23 @@ python scripts/collect_results.py --eval $G/eval --runs $G/runs \
   --names val_luna16 cohort_fem_luna16 cohort_real_luna16 cohort_real_fit_luna16 --out $G/results_luna16.csv
 ```
 
-- [ ] Attach `results_luna16.csv`: compared with v2 (the same validation and cohort frames).
+- [x] Attach `results_luna16.csv`: compared with v2 (the same validation and cohort frames). Done 2026-12-17 (RESULTS.md).
+
+### 1.4 Surface distance GNN vs FEM (ASSD) on the cohort and on val, every run (after step 0)
+
+The new metric `surface_distance` (in val.json and cohort_fem.json): the ASSD between the network's and the
+FEM's deformed surfaces, beside the nodal error. GPU free or shared with the prepare (it is mostly CPU).
+
+```bash
+nohup bash -c "
+python main_evaluate.py --config configs/evaluate/cohort_fem.json --set runs.0='$G/runs/exp*' name=cohort_fem_v3 &&
+python main_evaluate.py --config configs/evaluate/val.json        --set runs.0='$G/runs/exp*' name=val_v3
+" > $G/eval_v3.log 2>&1 &
+tail -f $G/eval_v3.log
+python scripts/collect_results.py --eval $G/eval --runs $G/runs --names cohort_fem_v3 val_v3 --out $G/results_v3.csv
+```
+
+- [ ] Attach `results_v3.csv`.
 
 ## Phase 2: the fraction model (3.5 mm + trees x100)
 

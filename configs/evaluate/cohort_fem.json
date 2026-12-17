@@ -28,6 +28,7 @@
   "max_frames": null,
   "metrics": [
     "collapse_percent_error",
+    "surface_distance",
     "admissibility"
   ],
   "device": null,

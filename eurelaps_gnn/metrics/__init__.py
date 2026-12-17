@@ -2,6 +2,8 @@
 
     nodal_error              |U - U_FEM| on the free nodes: mean, max; surface mean (mm)
     collapse_percent_error   collapse % of the predicted surface - that of the FEM (points)
+    surface_distance         ASSD between the predicted and the FEM's deformed surfaces (mm): the shape alone,
+                             blind to points sliding along the surface (eurelaps_lung's assd, as against the real lungs)
     admissibility            J_min, tets below phi, tets inverted (CollapseResidual.diagnostics)
     physics_residual         mean |R / K_ii| on the free nodes (mm)
 """
@@ -59,6 +61,22 @@ class CollapsePercentError(Metric):
             out["abs"].append(abs(p - f))
             out["signed"].append(p - f)
             out["fem"].append(f)
+        return out
+
+
+@METRICS.register("surface_distance")
+class SurfaceDistance(Metric):
+    def __call__(self, U, batch):
+        from eurelaps_lung.fem.geometry import assd
+
+        out = dict(assd=[])
+        for info, Ug, yg in zip(batch.graphs, batch.split(U), batch.split(batch.y)):
+            s = self.store.get(*info.key)
+            X = s.pos.double().numpy()
+            sn, tris = s.surf_node.numpy(), s.tris.numpy()
+            P = (X + Ug.detach().double().cpu().numpy())[sn]
+            Q = (X + yg.double().cpu().numpy())[sn]
+            out["assd"].append(assd(P, Q, tris))
         return out
 
 

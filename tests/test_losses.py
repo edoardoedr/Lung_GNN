@@ -64,6 +64,12 @@ def test_every_metric():
             assert max(vals["max"]) == 0.0
         if name == "collapse_percent_error":
             assert max(vals["abs"]) < 1e-9 and min(vals["fem"]) > 1.0
+        if name == "surface_distance":
+            assert max(vals["assd"]) < 1e-6
+            U = b.y.double().clone()
+            U[b.surface] += torch.tensor([0.0, 0.0, 1.0], dtype=torch.float64)    # surface 1 mm up
+            d = m(U, b.to("cpu", torch.float64))["assd"]
+            assert all(0.0 < v <= 1.0 + 1e-9 for v in d), d     # <= the point shift: shape distance only
     return ", ".join(METRICS.names())
 
 

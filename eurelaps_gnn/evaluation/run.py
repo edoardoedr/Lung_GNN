@@ -186,7 +186,8 @@ def run_split(cfg, top=15):
 
 
 COLUMNS = (("err_mean", "err mean"), ("err_p95", "err p95"), ("err_max", "err max"), ("err_rel", "rel"),
-           ("collapse_percent_error_abs_mean", "coll.% abs"), ("admissibility_tets_inverted_mean", "inverted"),
+           ("surface_distance_assd_mean", "ASSD"), ("collapse_percent_error_abs_mean", "coll.% abs"),
+           ("admissibility_tets_inverted_mean", "inverted"),
            ("admissibility_tets_below_phi_mean", "<phi"), ("frames_with_inverted_tets", "fr.inv"))
 
 

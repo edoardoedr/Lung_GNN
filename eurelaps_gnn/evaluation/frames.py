@@ -97,7 +97,7 @@ def stats(rows, key="err_mean"):
                err_p95=float(np.percentile(e, 95)), err_max=float(np.max([r["err_max"] for r in rows])),
                err_rel=float(np.mean([r["err_rel"] for r in rows])),
                u_mean_fem=float(np.mean([r["u_mean_fem"] for r in rows])))
-    for c in ("collapse_percent_error_abs", "collapse_percent_error_signed", "admissibility_tets_inverted",
+    for c in ("collapse_percent_error_abs", "collapse_percent_error_signed", "surface_distance_assd", "admissibility_tets_inverted",
               "admissibility_tets_below_phi", "admissibility_J_min", "physics_residual_mean_mm"):
         vals = [r[c] for r in rows if c in r and np.isfinite(r[c])]
         if vals:
