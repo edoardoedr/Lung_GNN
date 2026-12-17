@@ -152,8 +152,8 @@ nohup python main_generate.py --config configs/generate_fraction.json --lungs "$
 python scripts/cache_status.py $G/cache/gen_fraction_test3 --watch 300
 ```
 
-- [ ] Paste the prepare lines (stiffened tets: 31.5 % with the whole trees) and cache_status: volume ratio p5/50/95
-      towards ~0.15-0.85, J_min median above the floor.
+- [x] Pasted (2026-12-17): stiffened tets 10.5 % / 8.2 % (were 31.5 %); 39/40 ok, volume ratio 0.26/0.55/0.88
+      (median as the fast law), 533 runs/h with 2 workers. Next: 2.3, and compare the cohort's stiffened tets.
 
 ### 2.3 The cohort as fraction test lungs
 
@@ -161,9 +161,11 @@ python scripts/cache_status.py $G/cache/gen_fraction_test3 --watch 300
 ls /home/jovyan/Dataset_Lungs/HD_dataset/FEM_v4_vessels_HD/*/fem/setup/problem.npz | wc -l    # 12 expected
 ls /home/jovyan/Dataset_Lungs/CZ_dataset/FEM_v4_vessels_CZ/*/fem/setup/problem.npz | wc -l    # 4 expected
 python main_prepare.py --config configs/datasets/cohort_fraction.json --workers 4
+for f in $G/lungs_test_fraction/*/prepare_report.json; do echo "$(basename $(dirname $f)) $(grep -hE '"(tets|stiffened_tets)"' $f | tr -d ' \n')"; done
 ```
 
-- [ ] Paste the counts and the prepare summary (16 lungs, the setups used as they are).
+- [ ] Paste the counts, the prepare summary (16 lungs, the setups used as they are) and the stiffened tets per
+      lung (BE001 with the cut trees: 10.5 % left, 8.2 % right).
 
 ### 2.4 Every training lung (after 2.2 says it is worth it)
 
