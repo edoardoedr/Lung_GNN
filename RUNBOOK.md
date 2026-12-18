@@ -488,7 +488,7 @@ tail -n 20 $HOME/.mps/log/control.log $HOME/.mps/log/server.log
   MPS control daemon" came from a shell without the `CUDA_MPS_*` variables: it says nothing on the daemon.)
   Fixed here: `main_generate.py --solver-cache N` (was not settable: 4), and a worker that drops a solver now
   frees its GPU memory (`gc.collect()` + `torch.cuda.empty_cache()`); `tests/test_generate.py` passes.
-- [ ] 2.5f Stop the hung pool, update the server's copy of the repository (`main_generate.py`,
+- [x] 2.5f Stop the hung pool, update the server's copy of the repository (`main_generate.py`,
   `eurelaps_gnn/generate/worker.py`), restart with MPS and `--solver-cache 1`. The 12 runs the workers held stay
   claimed for 3.4 h (stale after 2 x 600 s x 10 + 5 min): the others go on meanwhile.
 
@@ -510,4 +510,93 @@ watch -n 60 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv   # 
 python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 15 --watch 600   # paste after ~1 h
 ```
 
-- [ ] The trainings on `base_fraction.json`: commands added here after the generation.
+- [x] 2.5f checked 2026-12-18 13:09 (~1 h after the restart): pool 4786d1c2 (MPS, `--solver-cache 1`) 394 runs,
+  **~390 runs/h** (234 in the last 10 min: a few workers on large lungs); GPU memory 28.7 GB at 12:11, 38.0 GB at
+  13:09 (the hung pool: 81 GB). 1092 runs in all, 40 solver failures (3.7 %). At ~390 runs/h: 10 per lung (28.2k
+  runs) on ~20 Dec, 15 per lung ~22 Dec.
+- [ ] Check every few hours: cache_status (runs still arriving) and the GPU memory (levels off below ~60 GB).
+
+- [x] The trainings on `base_fraction.json`: section 2.6.
+
+### 2.6 First fraction training: exp1_fraction (data loss), on the generation as it grows
+
+The training reads the runs present at each epoch (`set_epoch` refreshes the cache), so it can start before the
+target. Two things first. **The validation set** is fixed when a training starts: the validation lungs' seeds 0-9
+(exp1_v1's validation patients, `split.val_from`, in their g4 / g6 / g8 variants; `splits.py` now accepts a variant
+suffix on the earlier split's lung ids, `tests/test_config.py`) must be generated before, so the generator restarts
+with `--val` (their seeds go first, ~60 lungs x 10 = ~600 runs, ~1.5 h). **The graph size**: ~14.7k nodes per lung
+(max 58k), so `base_fraction.json` has 4 graphs per batch and `checkpoint_segments` 5 (estimates: the smoke test
+measures the memory and the s / step, with the generator's ~40 GB beside it). Update the server's repository
+(`eurelaps_gnn/data/splits.py`, `configs/train/base_fraction.json`, `configs/train/exp1_fraction.json`).
+
+- [x] 2.6a-pre cache_status 2026-12-18 15:00: **the MPS pool stalled again**, last run 13:11 (~1 h after its start),
+  1098 runs; GPU memory only 35.4 GB, util 100 %. Not the memory this time: twice a stall with MPS (after 85 and
+  63 min), never seen without it (but the pool without MPS ran 20 min only; gen_v1 ran days without MPS). MPS is
+  the suspect: dropped, back to ~280 runs/h. Look first (1 min), then restart.
+- [x] 2.6a pasted (2026-12-18 ~15:40): the 12 workers alive, state R at ~100 % CPU (spinning: a CUDA call that never
+  returns), each one's last line the build of its next lung's solver (12:59-13:11): hung in the first solve of a new
+  lung, all within 11 min; no traceback in any .out; the MPS server log silent after the clients' connection
+  (12:09). After the kill: GPU 0 MiB. **54 validation lungs** (exp1_v1's, in the variants that prepared). The old
+  main_generate (658541) was still listed after the kill: `kill -9` it if `pgrep` still shows it.
+- [ ] 2.6a Look at the hung workers, stop them, MPS off, the validation lungs, the generator restarted with them
+  first (without MPS: a new shell, or `unset CUDA_MPS_PIPE_DIRECTORY CUDA_MPS_LOG_DIRECTORY` after the quit):
+
+```bash
+L=$G/cache/gen_fraction_v1/_generate/logs
+pgrep -af "main_generate|generate.worker|main_train" | cut -c1-120
+ps -o pid,stat,pcpu,etime,wchan:24 -p $(pgrep -d, -f generate.worker)       # R ~100 % = spinning, S 0 % = waiting
+for f in $L/generator_4786d1c2_*.log; do tail -n 1 "$f" | cut -c1-170; done
+grep -c -i "traceback\|error" $L/generator_4786d1c2_*.out
+tail -n 8 $HOME/.mps/log/server.log
+# stop
+pkill -INT -f "main_generate.py --config configs/generate_fraction"; pkill -9 -f "eurelaps_gnn.generate.worker"
+pgrep -af "main_generate|generate.worker"                 # nothing left
+export CUDA_MPS_PIPE_DIRECTORY=$HOME/.mps/pipe CUDA_MPS_LOG_DIRECTORY=$HOME/.mps/log
+echo quit | nvidia-cuda-mps-control
+unset CUDA_MPS_PIPE_DIRECTORY CUDA_MPS_LOG_DIRECTORY
+nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv   # ~0 MiB, 0 %
+# the validation lungs
+VAL=$(python - "$G" <<'EOF'
+import json, os, sys
+g = sys.argv[1]
+val = json.load(open(g + "/runs/exp1_v1/split.json"))["val"]
+lungs = [l for l in os.listdir(g + "/lungs_fraction") if os.path.exists("%s/lungs_fraction/%s/static.npz" % (g, l))]
+print(" ".join(sorted(l for l in lungs if any(l.startswith(v + "_") for v in val))))
+EOF
+)
+echo $VAL | wc -w                                            # ~60 (exp1_v1's validation lungs x 3, minus failed prepares)
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/*" \
+  --exclude-from configs/train/base_fraction.json --cache $G/cache --generation gen_fraction_v1 \
+  --target 15 --workers 12 --device cuda --solver-cache 1 --val $VAL --val-runs 10 > $G/gen_fraction_v1.log 2>&1 &
+```
+
+- [ ] 2.6b When the validation runs are done (this prints the validation lungs with fewer than 10 of seeds 0-9):
+
+```bash
+python - "$G" $VAL <<'EOF'
+import os, sys
+g, val = sys.argv[1], sys.argv[2:]
+d = g + "/cache/gen_fraction_v1/runs/"
+short = {l: sum(os.path.exists("%s%s/%d.npz" % (d, l, s)) for s in range(10)) for l in val}
+short = {l: n for l, n in short.items() if n < 10}
+print(len(val) - len(short), "of", len(val), "validation lungs complete;", len(short), "missing:", sorted(short.items())[:5])
+EOF
+```
+
+- [ ] 2.6c Smoke test (1 epoch of 50 steps, 100 validation frames): paste the end of its log and the GPU memory
+  seen during it; it gives s / step and the memory with the generator running.
+
+```bash
+python main_train.py --config configs/train/exp1_fraction.json \
+  --set run_name=exp1_fraction_smoke optim.epochs=1 data.steps_per_epoch=50 validate.max_samples=100 \
+  2>&1 | tail -n 30
+nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv    # in another terminal, during the steps
+```
+
+- [ ] 2.6d The training (100 epochs x 500 steps x 4 graphs, validation every 5 epochs on 1000 frames; the
+  epochs and steps may change after the smoke test's s / step):
+
+```bash
+nohup python main_train.py --config configs/train/exp1_fraction.json > $G/runs/exp1_fraction.log 2>&1 &
+python scripts/train_status.py $G/runs --watch 600
+```

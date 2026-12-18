@@ -150,7 +150,8 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 - **Generator**: one `LungSolver` per (worker, lung) (an LRU of `solver_cache`); per run `solver.reset()`,
   `set_body` when the run has a body force, `set_regions`, then the ramp lam = k / frames warm-started. A reused
   solver gives the fresh solver's U exactly (`test_reuse_equals_fresh`). A dropped solver's GPU memory is freed (`gc.collect()` + `empty_cache`): 12 workers x 4 kept solvers
-  over thousands of lungs filled an A100 80GB and hung (2026-12-18); `--solver-cache 1` when the runs go breadth-first. The worker's extra overrides are
+  over thousands of lungs filled an A100 80GB (2026-12-18); `--solver-cache 1` when the runs go breadth-first. Both pools run under
+  CUDA MPS hung after ~1 h (the second at 35 GB): no MPS for the generator. The worker's extra overrides are
   `solver.device` (pool config) and `solver.max_solve_s` (generation); `lung_overrides` of the generation must not
   hold machine settings (they define the generation).
 - **Sampling** (`generate/sampling.py`): the run seed indexes a scrambled Sobol point of the lung (scramble =

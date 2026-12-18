@@ -1,5 +1,5 @@
 {
-  "_comment": "The fraction model (phase 2, 2026-12-18): the public lungs prepared with the trees as a per-tet stiffness factor x100 on the 3.5 mm mesh, three tree variants per lung (VeScan cuts g4 / g6 / g8, lung ids ..._<side>_g<N>, same patient_id: the variants of a patient are in the same split), cache generation gen_fraction_v1 (generate_fraction.json, 40 runs per lung), features v2 (+ log stiffness on nodes and edges). The lungs that failed to prepare have no static.npz and are left out by themselves. Validation patients as base_luna16 (exp1_v1's split). Keys: configs/README.md",
+  "_comment": "The fraction model (phase 2, 2026-12-18): the public lungs prepared with the trees as a per-tet stiffness factor x100 on the 3.5 mm mesh, three tree variants per lung (VeScan cuts g4 / g6 / g8, lung ids ..._<side>_g<N>, same patient_id: the variants of a patient are in the same split), cache generation gen_fraction_v1 (generate_fraction.json, 15 runs per lung, 2026-12-18: ~390 runs/h with MPS), features v2 (+ log stiffness on nodes and edges). Graphs of ~14.7k nodes (max 58k; 10 mm: 840): 4 graphs per batch and gradient checkpointing of the processor (the 10 mm settings, 16 graphs of 1200 nodes, took 16.4 GB), validation on 1000 fixed frames of the validation lungs' seeds 0-9 (generated first: main_generate --val). The lungs that failed to prepare have no static.npz and are left out by themselves. Validation patients as base_luna16 (exp1_v1's split). Keys: configs/README.md",
   "extends": "base_luna16.json",
   "run_name": "base_fraction",
   "data": {
@@ -164,10 +164,13 @@
     },
     "generate": {
       "config": "../generate_fraction.json",
-      "target_runs_per_lung": 40
-    }
+      "target_runs_per_lung": 15
+    },
+    "batch_graphs": 4
   },
   "features": {
     "version": 2
-  }
+  },
+  "model": {"type": "mgn_physicsnemo", "params": {"hidden": 128, "blocks": 15, "aggregation": "sum", "checkpoint_segments": 5}},
+  "validate": {"max_samples": 1000}
 }

@@ -31,7 +31,7 @@ def split_lungs(meta, cfg, previous=None):
             raise ValueError("split.val_from %s: the earlier split.json was not given" % cfg.val_from)
         val_p = {p for p, st in previous["patients"].items() if st == "val"}
         missing = sorted(val_p - set(patients))
-        lost = sorted(set(previous["val"]) - set(meta))
+        lost = sorted(L for L in previous["val"] if not any(_same_lung(i, L) for i in meta))
         if missing or lost:
             raise ValueError("split.val_from %s: validation patient(s) %s / lung(s) %s not among the lungs (data.lungs, "
                              "data.exclude): the validation set would differ" % (cfg.val_from, missing, lost))
@@ -66,13 +66,21 @@ def split_lungs(meta, cfg, previous=None):
     train = sorted(i for p in used for i in patients[p])
     val = sorted(i for p, ids in patients.items() if p in val_p for i in ids)
     status = lambda p: "val" if p in val_p else ("train" if p in used_set else "unused")
-    if cfg.val_from is not None and val != sorted(previous["val"]):
-        raise ValueError("split.val_from %s: lungs %s of validation patients are not in its validation set" % (
-            cfg.val_from, sorted(set(val) - set(previous["val"]))))
+    if cfg.val_from is not None:
+        extra = sorted(i for i in val if not any(_same_lung(i, L) for L in previous["val"]))
+        if extra:
+            raise ValueError("split.val_from %s: lungs %s of validation patients are not in its validation set" % (
+                cfg.val_from, extra))
     record = dict(by="patient", hold_out_dataset=cfg.hold_out_dataset, val_from=cfg.val_from, seed=cfg.seed,
                   train_patients=cfg.train_patients, train_order=train_p,
                   patients={p: status(p) for p in sorted(patients)}, train=train, val=val)
     return train, val, record
+
+
+def _same_lung(lung_id, earlier):
+    """A lung of an earlier split: the same id, or that id with a variant appended (DatasetConfig.variant: the
+    fraction lungs ..._<side>_g6 of the 10 mm lung ..._<side>, same patient_id)."""
+    return lung_id == earlier or lung_id.startswith(earlier + "_")
 
 
 def training_order(train_p, pdata, seed):

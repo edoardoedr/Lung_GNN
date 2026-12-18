@@ -1,0 +1,5 @@
+{
+  "_comment": "Experiment 1 (data loss only, GNN_PLAN.md 7.1) on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8)",
+  "extends": "base_fraction.json",
+  "run_name": "exp1_fraction"
+}

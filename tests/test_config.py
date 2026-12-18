@@ -109,6 +109,15 @@ def test_split_val_from():
             raise AssertionError("missing validation lungs accepted")
         except ValueError:
             pass
+    # variants (DatasetConfig.variant): the same patients' lungs with a suffix keep the earlier validation set
+    var = {"%s_%s" % (k, v): m for k, m in both.items() for v in ("g4", "g6", "g8")}
+    tv, vv, _ = split_lungs(var, SplitConfig(val_from="x"), rec0)
+    assert vv == sorted("%s_%s" % (k, v) for k in val0 for v in ("g4", "g6", "g8")) and len(tv) == 3 * len(train)
+    try:
+        split_lungs({k: m for k, m in var.items() if not k.startswith(val0[0] + "_")}, SplitConfig(val_from="x"), rec0)
+        raise AssertionError("a validation lung without any variant accepted")
+    except ValueError:
+        pass
     try:
         SplitConfig(val_from="x", hold_out_dataset="idc")
         raise AssertionError("val_from with hold_out_dataset accepted")
