@@ -34,6 +34,9 @@ def main(argv=None):
     ap.add_argument("--val-runs", type=int, default=10)
     ap.add_argument("--exclude-from", metavar="TRAIN_CONFIG", help="leave out its data.exclude lungs")
     ap.add_argument("--exclude", nargs="*", default=[], metavar="ID", help="lung ids left out")
+    ap.add_argument("--solver-cache", type=int, default=4,
+                    help="lungs whose solver a worker keeps (1 when the runs go breadth-first over many lungs: "
+                         "a kept solver holds its GPU memory)")
     a = ap.parse_args(argv)
     gen, raw, base = load(GenerateConfig, a.config, a.set)
     if a.show:
@@ -48,7 +51,7 @@ def main(argv=None):
     if a.exclude_from:
         exclude += list(load(TrainConfig, a.exclude_from)[0].data.exclude)
     pool = PoolConfig(workers=a.workers, device=a.device, python=a.python, val_runs_per_lung=a.val_runs,
-                      target_runs_per_lung=a.target or None)
+                      target_runs_per_lung=a.target or None, solver_cache=a.solver_cache)
     cache = Path(a.cache).resolve()
     start(cache / a.generation / "_generate", "generate", raw)
     generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(), cache / a.generation / "_generate" / "logs",

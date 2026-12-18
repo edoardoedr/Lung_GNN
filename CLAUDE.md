@@ -59,7 +59,7 @@ python main_prepare.py --config configs/datasets/<d>.json [more] [--workers N] [
 python scripts/prepare_status.py LUNGS_DIR [--watch S] [--all] [--dataset NAME]                # a prepare's progress, from another terminal
 python scripts/qc_lungs.py --lungs 'GLOB' [--setups DIR] [--csv FILE]       # quality flags of prepared lungs
 python scripts/tree_volume.py SETUP_DIR --trees NAME:AIRWAYS,ARTERIES,VEINS [--trees ...] [--csv F] [--skip-missing]   # tree volume in a lung's mesh (fraction model), tree sets compared; --summary F
-python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N]
+python main_generate.py --config configs/generate.json --lungs 'GLOB' --cache DIR --generation NAME [--workers N] [--solver-cache N]
 python main_generate.py --config configs/generate.json --show LUNG_FOLDER SEED
 python scripts/cache_status.py CACHE/GENERATION [--watch S] [--lungs GLOB] [--target N]                   # a generation's runs, throughput, failures
 python scripts/rebase_generation.py CACHE/GENERATION --config configs/generate.json [--apply]   # new sampling: keep the runs drawn identically
@@ -149,7 +149,8 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   barrier_floor)`, `store.jacobi(key, nu, ...)`, cached).
 - **Generator**: one `LungSolver` per (worker, lung) (an LRU of `solver_cache`); per run `solver.reset()`,
   `set_body` when the run has a body force, `set_regions`, then the ramp lam = k / frames warm-started. A reused
-  solver gives the fresh solver's U exactly (`test_reuse_equals_fresh`). The worker's extra overrides are
+  solver gives the fresh solver's U exactly (`test_reuse_equals_fresh`). A dropped solver's GPU memory is freed (`gc.collect()` + `empty_cache`): 12 workers x 4 kept solvers
+  over thousands of lungs filled an A100 80GB and hung (2026-12-18); `--solver-cache 1` when the runs go breadth-first. The worker's extra overrides are
   `solver.device` (pool config) and `solver.max_solve_s` (generation); `lung_overrides` of the generation must not
   hold machine settings (they define the generation).
 - **Sampling** (`generate/sampling.py`): the run seed indexes a scrambled Sobol point of the lung (scramble =

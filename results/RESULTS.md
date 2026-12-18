@@ -619,6 +619,8 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 | gen_fraction_test (2026-12-17 11:10; BE001 left 8118 / right 5675 nodes, 3.5 mm + trees x100, generate.json's law) | 982 runs/h (2 workers, cuda, eval_v3 beside it); 20 / 20 ok, no failure at any q0 | solve of an ok run p5/50/95 4/5/10 s, max 11. **Final volume ratio p5/50/95 0.56 / 0.79 / 0.92** (fast law on the cohort 0.16 / 0.54 / 0.84): with the trees the same q0 box collapses far less (median 21 % against 46 %); J_min 0.19 / 0.35 / 0.79 |
 | gen_fraction_test2 (2026-12-17 11:21; BE001 left / right, `generate_fraction.json`: E [40, 16000], q0 [0.1, 3.0]) | 889 runs/h (2 workers, cuda); 40 / 40 ok, no failure at any q0 (8 runs above 1.5) | solve p5/50/95 4/7/11 s, max 16. **Final volume ratio p5/50/95 0.42 / 0.72 / 0.93**; J_min 0.19 / 0.20 / 0.76: half the runs reach the barrier floor (J ≈ φ 0.19) while the lung keeps 72 % of its volume. The cohort's fraction fits reach 50-85 % collapse at q0 0.5-1.05; BE001 stays above 58 % volume up to q0 3 (2 lungs, 40 runs) |
 | gen_fraction_test3 (2026-12-17; BE001, trees cut at 6 generations, `generate_fraction.json`, the same 40 seeds as test2) | 533 runs/h (2 workers, cuda); 39 / 40 ok: 1 solver failure (left, lateral_up, q0 0.2-0.4, 8 of 10 frames), none above q0 1.5 | solve p5/50/95 4/9/19 s, max 29. **Final volume ratio p5/50/95 0.26 / 0.55 / 0.88** (whole trees 0.42 / 0.72 / 0.93; fast gen_v1 0.17 / 0.55 / 0.85); J_min 0.19 / 0.19 / 0.71 |
+| gen_fraction_v1 with CUDA MPS (2026-12-18 09:50-11:14, pool 7a436cbf, target 15) | **~410 runs/h** (565 runs in 83 min, 12 workers, cuda + MPS: +45 % on 283 without) | then a stall: GPU memory 81.0 / 81.9 GB, every worker hung at its next lung's solver build (solver_cache 4: each worker kept 4 lungs' solvers, torch's cache kept the freed memory). Fix: `--solver-cache`, GPU memory freed when a solver is dropped. 698 runs in all, 34 solver failures (4.9 %, every q0 box 3-8.5 %); solve p5/50/95 32/72/232 s, max 625; final volume ratio 0.21 / 0.54 / 0.88, J_min 0.10 / 0.19 / 0.70 |
+| gen_fraction_v1 (2026-12-18, 0:19:41 from the first run; 2820 fraction lungs g4/g6/g8, target 40) | **283 runs/h** overall, 276 in the last 10 min (12 workers, cuda, no training; 6-36 runs/h per worker); 91 / 93 ok, 2 solver failures (cone, q0 0.2-0.4 and 0.8-1.0, 9 and 7 of 10 frames); ETA 408 h | solve of an ok run p5/50/95 35/96/227 s, max 338 (test3 4/9/19 s on 2 workers); outside the solve 3 / 7 / 13 s (log gaps, 2.5b): the solve is the cost. A100 80GB at 100 % util, 73.4 / 81.9 GB, 84 C; each worker ~100 % of one CPU (1 thread). Solve split (2.5c, medians per assembly, v1 / test3): GPU core 152 / 17.8 ms, cuDSS 484 / 32.4 ms per linear solve, host (csr + wall field) 23 / 4.3 ms; nodes 13276 / 5675, Newton iterations 98 / 92: after the size, ~3.5-4x on the GPU parts from 12 workers sharing the GPU. Final volume ratio p5/50/95 0.22 / 0.56 / 0.85 (test3 0.26 / 0.55 / 0.88), J_min 0.10 / 0.19 / 0.59. Breadth-first: 93 lungs with 1 run each |
 | gen_v1, `luna16_*` (2026-12-16 08:32) | 3171 runs/h overall, 3294 in the last 10 min (8 workers, ~410/h each) | no training in parallel after exp3; solve of an ok run p5/50/95 4/7/17 s, max 70 |
 
 LUNA16 generation into gen_v1, `cache_status --lungs 'luna16_*' --target 50` (2026-12-16 08:32:38, 7:05:22 from the first run):
@@ -638,6 +640,26 @@ LUNA16 generation into gen_v1, `cache_status --lungs 'luna16_*' --target 50` (20
 | fraction g4 / g6 / g8, every training lung (2026-12-18, RUNBOOK 2.4) | anti_pd1 2, nsclc_rg 32, spie_aapm 102, luna16 890 lungs per variant, `--workers 4` | ok g4 971, g6 1001, g8 984 of 1026. Failed: luna16 52 / 23 / 40, spie_aapm 3 / 2 / 2, the other IDC 0. Time per variant: luna16 1:45-1:51, spie_aapm 0:12, nsclc_rg 0:05. The failures differ between the variants of a lung (same surface, other trees). By step (g4 / g6 / g8): geometry, surface not watertight after 15 remeshes, 11 / 11 / 11 (independent of the trees); hilum, a cut tree does not intersect the lung surface, 16 / 4 / 4; prepare, first forward solve (sign check) failed, 28 / 10 / 27. 19 lungs fail in all three, 28 in g4 only, 4 in g6 only, 13 in g8 only. Decision (user): the failed lungs are excluded (no static.npz: left out of the generation and the training by themselves); the causes are optional (RUNBOOK 2.4c). `_prepare/spie_aapm` (no variant) is the BE001 test of 2.2c |
 | spie_aapm fraction, 3.5 mm + trees x100 (2026-12-17) | CT-Training-BE001, `--workers 2` | 2/2 ok in 0:26 (24-25 s per lung); left 8118 nodes, 45764 tets, 14423 stiffened tets (31.5 %), tet_scale max 100, phi 0.188, rho 197; right 5675 nodes, phi 0.193, rho 202. About 10x the nodes of the 10 mm mesh (~840) |
 | luna16 (2026-12-15) | 2 patients, `--workers 2` | 4/4 lungs ok in 2:21 (48-86 s per lung; CPU 72 s per lung); 778-927 nodes, rho 119-136, phi 0.113-0.129; fem_setups 21-26 MB per lung |
+
+### QC of the fraction lungs (`qc_lungs.py`, `qc_fraction.csv`, 2026-12-18)
+
+2956 lungs = every prepared lung (g4 971, g6 1001, g8 984; luna16 2555, spie_aapm 299, nsclc_rg 96, anti_pd1 6),
+1007 lung sides. Sign check +1 on all 2956. Flags per variant (g4 / g6 / g8): none 769 / 791 / 774, small 76 / 78 / 78,
+density + laa 62 / 62 / 65, density + small 31 / 32 / 32, laa 24 / 25 / 26, density 9 / 13 / 9.
+
+- 3.5 mm mesh: nodes p5/50/95 5019 / 13699 / 27734 (2399-58586), tets 27723 / 78501 / 160966 (max 372260); about
+  16x the 10 mm lungs (840 median). 109 lungs above 30k nodes, 42 above 40k (after the excludes).
+- volume 1245 / 2306 / 3693 mL, rho 93 / 155 / 275 kg/m3, LAA950 0.04 / 4.1 / 49 %, phi 0.089 / 0.148 / 0.262: the
+  LUNA16 / IDC lungs as before. 87 lungs closed at 3 mm, 298 with more than one component.
+- The variants of a lung have the same mesh (nodes, tets, volume); rho and phi too except 4 lung sides
+  (`111017..._left/right`, `724251..._left/right`: g8 rho up to 10 kg/m3 lower). LAA950 moves with the trees
+  (g8 − g4 p5/50/95 −0.05 / 0.05 / 0.70 points): the trees' voxels leave the parenchyma statistics.
+- Sign check 2.3 s median (1.2-6.4 p5-p95); max 55 s on the large lungs (`323859..._right_g6` 50665 nodes,
+  `316393..._left_g6`, `905371..._left_g4`).
+- Excludes (`base_fraction.json`, 147 = the 49 of `base_luna16.json` x 3 variants): 136 are prepared lungs, 11 had
+  failed the prepare. Every dense + small lung (32 sides) is already excluded: no new exclusion. The duplicate pair
+  `104780906...` / `264090899...` keeps only `104780906...`, as at 10 mm.
+- For gen_fraction_v1: 2820 lungs (g4 927, g6 955, g8 938), 41.4 M nodes (14.7k per lung): about 113k runs at 40.
 
 ### QC of the LUNA16 lungs (`qc_lungs.py`, `qc_luna16.csv`, 2026-12-16)
 

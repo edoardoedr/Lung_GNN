@@ -368,5 +368,146 @@ nohup python main_generate.py --config configs/generate_fraction.json --lungs "$
 python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 40 --watch 600
 ```
 
-- [ ] Paste the QC summary (and attach `qc_fraction.csv`), and cache_status after ~1 h (throughput with 12 workers).
+- [x] QC pasted 2026-12-18 (`results/csv/qc_fraction.csv`, RESULTS.md "QC of the fraction lungs"): 2956 lungs, sign
+  +1 everywhere; every dense + small lung is already in the 147 excludes; 2820 lungs left for gen_fraction_v1.
+- [x] cache_status after 20 min (2026-12-18): **283 runs/h, ETA 408 h** (test3: 533 runs/h with 2 workers). The
+  solve alone is 96 s median (test3 9 s, lungs ~1.7x larger).
+- [x] 2.5b Diagnose (the generation keeps running): the GPU and CPU load, and the time of each worker between two
+  runs outside the solve (solver build + I/O):
+
+```bash
+nvidia-smi
+top -b -n 1 | head -25
+python - "$G" <<'EOF'
+import re, sys, glob, datetime as dt, statistics as st
+logs = sorted(glob.glob(sys.argv[1] + "/**/generator_734ca9d1_*.log", recursive=True))
+pat = re.compile(r"^(\S+ \S+) INFO .*worker (\S+): (\S+) seed (\d+) (\w+), (\d+) frames, ([\d.]+) s")
+over, solve = [], []
+for f in logs:
+    prev = None
+    for line in open(f):
+        m = pat.match(line)
+        if not m:
+            continue
+        t = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+        if prev is not None:
+            over.append((t - prev).total_seconds() - float(m.group(7)))
+            solve.append(float(m.group(7)))
+        prev = t
+q = lambda v: "%.0f / %.0f / %.0f" % tuple(st.quantiles(v, n=20)[i] for i in (0, 9, 18)) if len(v) > 2 else v
+print(len(logs), "logs,", len(over), "runs with a previous run")
+print("outside the solve [s] p5/50/95:", q(over))
+print("solve [s] p5/50/95:", q(solve))
+EOF
+```
+- [x] 2.5b pasted (2026-12-18 09:42): outside the solve only 3 / 7 / 13 s (p5/50/95): the solver build is not the
+  cost. The A100 80GB (whole, no MIG) at 100 % util, 73.4 / 81.9 GB, 84 C, 214 W; each of the 12 workers at ~100 %
+  of one CPU (1 thread each), the CPUs otherwise idle. The cost is the solve itself, with 12 CUDA contexts
+  time-sliced on one GPU.
+- [x] 2.5c Where the solve's time goes, gen_fraction_v1 (12 workers) against test3 (2 workers): the median per run
+  and per assembly of the core (GPU assembly), the sparse tangent, the wall field, the barrier (host, 1 thread) and
+  the linear solve (cuDSS). If the GPU parts grew ~10x per assembly, the GPU is shared: fewer workers give the same
+  total, CUDA MPS or a CPU part of the pool is the way out; if the host parts grew, more threads per worker.
+
+```bash
+python - "$G" gen_fraction_v1 gen_fraction_test3 <<'EOF'
+import sys, glob, json, os, numpy as np
+keys = ("elapsed_s", "core_s", "csr_s", "wall_field_s", "barrier_s", "linear_s", "assemblies", "linear_solves", "newton_iters")
+for gen in sys.argv[2:]:
+    files = sorted(glob.glob("%s/cache/%s/runs/*/*.npz" % (sys.argv[1], gen)), key=os.path.getmtime)[-60:]
+    rows = []
+    for f in files:
+        z = np.load(f)
+        if str(z["status"]) != "ok":
+            continue
+        s = json.loads(str(z["solver_stats"]))
+        s["nodes"] = z["U"].shape[1]
+        rows.append(s)
+    if not rows:
+        print(gen, "no ok runs"); continue
+    med = lambda k: np.median([r.get(k, np.nan) for r in rows])
+    print("%s: %d ok runs, nodes median %.0f" % (gen, len(rows), med("nodes")))
+    print("  per run (median):      " + "  ".join("%s %.1f" % (k, med(k)) for k in keys))
+    per = lambda k: np.median([r.get(k, np.nan) / max(r.get("assemblies", 1), 1) * 1e3 for r in rows])
+    perl = np.median([r.get("linear_s", np.nan) / max(r.get("linear_solves", 1), 1) * 1e3 for r in rows])
+    print("  per assembly [ms]:     " + "  ".join("%s %.1f" % (k, per(k)) for k in ("core_s", "csr_s", "wall_field_s", "barrier_s"))
+          + "  | per linear solve [ms] %.1f" % perl)
+EOF
+```
+
+- [x] 2.5c pasted (2026-12-18): per assembly the GPU core 152 ms (test3 17.8), the cuDSS solve 484 ms per linear
+  solve (32.4), the host parts small (csr 7.4, wall field 15.7 ms; 5.7 s of a 100 s run). Lungs 2.3x larger (13276
+  / 5675 nodes), Newton iterations alike (98 / 92). Size alone gives ~2.3x on the assembly and ~3.5-5.5x on the
+  direct solve: the rest, **~3.5-4x on both GPU parts, is the 12 workers sharing the GPU** (time-sliced contexts).
+  12 workers give ~3x one worker: the GPU is the limit, not the CPUs (threads would not help).
+- [x] 2.5d Stop the pool, try CUDA MPS (the workers' kernels run side by side instead of time-sliced), restart with
+  a lower target (`--target` is a pool option, not part of the generation: raise it later; the generator fills the
+  lungs breadth-first, so a training can start at ~10 per lung). Without the daemon (`which` finds nothing, or it
+  fails to start) the same restart runs without MPS: compare the throughput with 283 runs/h.
+
+```bash
+touch $G/cache/gen_fraction_v1/pools/734ca9d1/stop     # the workers finish their run and stop (up to ~5 min)
+pgrep -f "eurelaps_gnn.generate.worker" | wc -l           # 0 before going on
+which nvidia-cuda-mps-control
+export CUDA_MPS_PIPE_DIRECTORY=$HOME/.mps/pipe CUDA_MPS_LOG_DIRECTORY=$HOME/.mps/log
+mkdir -p $CUDA_MPS_PIPE_DIRECTORY $CUDA_MPS_LOG_DIRECTORY
+nvidia-cuda-mps-control -d && echo "MPS on"
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/*" \
+  --exclude-from configs/train/base_fraction.json --cache $G/cache --generation gen_fraction_v1 \
+  --target 15 --workers 12 --device cuda > $G/gen_fraction_v1.log 2>&1 &
+echo get_server_list | nvidia-cuda-mps-control              # after ~1 min: a PID = the workers go through MPS
+tail -n 5 $HOME/.mps/log/control.log $HOME/.mps/log/server.log   # errors, if the line above prints nothing
+python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 15 --watch 600   # paste after ~20 min
+# MPS off later (after the generation, before a training if wanted): echo quit | nvidia-cuda-mps-control
+```
+
+- [x] 2.5d cache_status pasted (2026-12-18, 1:55 from the first run): pool 7a436cbf (MPS, target 15) wrote 565
+  runs (27-59 per worker; 698 in all, 34 solver failures, 4.9 %), then **nothing for 44 min on any worker**: a stall.
+- [x] 2.5e Why the pool stopped writing: the processes, the generator's log, each worker's last lines, the GPU and
+  MPS, the pool's first and last run (its throughput while it ran).
+
+```bash
+L=$G/cache/gen_fraction_v1/_generate/logs
+pgrep -af "main_generate|generate.worker" | cut -c1-160
+ls $G/cache/gen_fraction_v1/pools/7a436cbf/
+tail -n 15 $G/gen_fraction_v1.log
+for f in $L/generator_7a436cbf_*.log; do echo "== ${f##*/}"; tail -n 2 "$f" | cut -c1-220; done
+for f in $L/generator_7a436cbf_*.out; do echo "== ${f##*/}"; tail -n 3 "$f" | cut -c1-220; done
+grep -h " seed " $L/generator_7a436cbf_*.log | sort | sed -n '1p;$p' | cut -c1-160
+grep -h " seed " $L/generator_7a436cbf_*.log | wc -l
+nvidia-smi
+echo get_server_list | nvidia-cuda-mps-control
+tail -n 20 $HOME/.mps/log/control.log $HOME/.mps/log/server.log
+```
+
+- [x] 2.5e pasted (2026-12-18 12:01): all 13 processes alive; pool 7a436cbf (MPS) wrote 565 runs from 09:50:47
+  to 11:13:57 = **~410 runs/h** (no MPS 283: +45 %); then every worker's last line is the build of its next lung's
+  solver (11:03-11:14) and nothing more. **GPU memory 81.0 / 81.9 GB** (73.4 at 12 workers without MPS): full.
+  Each worker kept the solvers of its last 4 lungs (`solver_cache` 4) and torch keeps freed memory cached: with
+  thousands of lungs of every size the 12 processes filled the GPU and hung on the next allocation. ("Cannot find
+  MPS control daemon" came from a shell without the `CUDA_MPS_*` variables: it says nothing on the daemon.)
+  Fixed here: `main_generate.py --solver-cache N` (was not settable: 4), and a worker that drops a solver now
+  frees its GPU memory (`gc.collect()` + `torch.cuda.empty_cache()`); `tests/test_generate.py` passes.
+- [ ] 2.5f Stop the hung pool, update the server's copy of the repository (`main_generate.py`,
+  `eurelaps_gnn/generate/worker.py`), restart with MPS and `--solver-cache 1`. The 12 runs the workers held stay
+  claimed for 3.4 h (stale after 2 x 600 s x 10 + 5 min): the others go on meanwhile.
+
+```bash
+touch $G/cache/gen_fraction_v1/pools/7a436cbf/stop
+pkill -INT -f "main_generate.py --config configs/generate_fraction"
+pkill -9 -f "eurelaps_gnn.generate.worker"                # hung in CUDA: the stop file cannot reach them
+pgrep -af "main_generate|generate.worker"                 # nothing left
+export CUDA_MPS_PIPE_DIRECTORY=$HOME/.mps/pipe CUDA_MPS_LOG_DIRECTORY=$HOME/.mps/log
+echo quit | nvidia-cuda-mps-control
+nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv   # ~0 MiB, 0 %
+# update the repository here (main_generate.py, eurelaps_gnn/generate/worker.py), then, in this same shell:
+nvidia-cuda-mps-control -d && echo "MPS on"
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/*" \
+  --exclude-from configs/train/base_fraction.json --cache $G/cache --generation gen_fraction_v1 \
+  --target 15 --workers 12 --device cuda --solver-cache 1 > $G/gen_fraction_v1.log 2>&1 &
+echo get_server_list | nvidia-cuda-mps-control              # after ~1 min: a PID
+watch -n 60 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv   # memory should level off, not climb to 81 GB
+python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 15 --watch 600   # paste after ~1 h
+```
+
 - [ ] The trainings on `base_fraction.json`: commands added here after the generation.

@@ -105,6 +105,18 @@ class LungSolver:
         return arrays, stats
 
 
+def _release_device_memory():
+    """Give a dropped solver's GPU memory back to the device: torch's caching allocator keeps it otherwise, and
+    12 workers going over thousands of lungs of different sizes filled an A100 80GB (2026-12-18, gen_fraction_v1:
+    81.0 / 81.9 GB, every worker stalled at its next lung)."""
+    import gc
+    import sys as _sys
+    torch = _sys.modules.get("torch")
+    gc.collect()
+    if torch is not None and torch.cuda.is_available() and torch.cuda.is_initialized():
+        torch.cuda.empty_cache()
+
+
 class Generator:
     """The solvers of a worker (an LRU of `solver_cache` lungs) and the run of one (lung, seed)."""
 
@@ -120,6 +132,7 @@ class Generator:
         else:
             if len(self._solvers) >= self.cap:
                 self._solvers.popitem(last=False)
+                _release_device_memory()
             self._solvers[lung_id] = LungSolver(self.lungs[lung_id], self.gen, self.extra)
         return self._solvers[lung_id]
 
