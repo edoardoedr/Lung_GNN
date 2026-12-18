@@ -280,5 +280,93 @@ nohup python main_prepare.py --config configs/datasets/idc_{spie_aapm,nsclc_rg,a
 python scripts/prepare_status.py $G/lungs_fraction --watch 600
 ```
 
-- [ ] Paste prepare_status at the end, then `qc_lungs.py --lungs "$G/lungs_fraction/*" --setups $G/fem_setups_fraction`.
-- [ ] The generation `gen_fraction_v1` and the trainings: commands added here after 2.2.
+- [x] Pasted (2026-12-18): ok g4 971, g6 1001, g8 984 of 1026 lungs per variant; failed luna16 52 / 23 / 40,
+      spie_aapm 3 / 2 / 2.
+
+### 2.4b Why the fraction prepare failed, per variant
+
+The same lung fails in one variant and not in another. This prints the failures by step and error, and how many
+lungs fail in all three variants (the surface / mesh) or in one only (its trees).
+
+```bash
+python - "$G" <<'EOF'
+import collections, csv, glob, sys
+root = sys.argv[1] + "/lungs_fraction/_prepare"
+fail = {}
+for v in ("g4", "g6", "g8"):
+    c, ids = collections.Counter(), set()
+    for f in glob.glob("%s/*_%s/progress.tsv" % (root, v)):
+        for r in csv.DictReader(open(f), delimiter="\t"):
+            if r["status"] == "failed":
+                c[(r["step"], r["error"][:90])] += 1
+                ids.add(r["lung_id"][:-len(v) - 1])
+    fail[v] = ids
+    print(v, len(ids), "lungs failed")
+    for (step, err), n in c.most_common(8):
+        print("  %4d  %-12s %s" % (n, step, err))
+a, b, c = fail["g4"], fail["g6"], fail["g8"]
+print("in all three:", len(a & b & c), " g4 only:", len(a - b - c), " g6 only:", len(b - a - c), " g8 only:", len(c - a - b))
+print("e.g. all three:", sorted(a & b & c)[:3], " g4 only:", sorted(a - b - c)[:3])
+EOF
+```
+
+- [x] Pasted (2026-12-18): geometry (surface not watertight) 11 in every variant; hilum (a cut tree does not
+      intersect the lung) g4 16, g6 4, g8 4; prepare (first forward solve failed) g4 28, g6 10, g8 27. 19 lungs
+      fail in all three variants, 28 in g4 only, 4 in g6 only, 13 in g8 only.
+
+### 2.4c The hilum and solve failures: which tree, and what changes between the variants of a lung
+
+For two g4-only lungs per step (hilum, prepare): the full error, the hilum / clamp / solve lines of their log in
+each variant (the hilar ring of each tree, the hilum position, the sign check), the log's last lines in g4.
+
+```bash
+python - "$G" <<'EOF'
+import csv, glob, re, sys
+root = sys.argv[1] + "/lungs_fraction/_prepare"
+def rows(v):
+    for f in sorted(glob.glob("%s/*_%s/progress.tsv" % (root, v))):
+        for r in csv.DictReader(open(f), delimiter="\t"):
+            yield f.rsplit("/", 1)[0], r
+def log(v, base):
+    f = glob.glob("%s/*_%s/logs/lungs/%s_%s.log" % (root, v, base, v))
+    return open(f[0]).read().splitlines() if f else []
+ok = {v: {r["lung_id"][:-3] for _, r in rows(v) if r["status"] == "ok"} for v in ("g6", "g8")}
+pat = re.compile(r"hilar ring|hilum LPS|ring centre|clamp|sign check|first forward|nodes|tets|stiffen", re.I)
+for step in ("hilum", "prepare"):
+    picked = [r for _, r in rows("g4") if r["status"] == "failed" and r["step"] == step
+              and r["lung_id"][:-3] in ok["g6"] & ok["g8"]][:2]
+    for r in picked:
+        base = r["lung_id"][:-3]
+        print("=" * 100, "\n%s (%s)\n%s" % (base, step, r["error"]))
+        for v in ("g4", "g6", "g8"):
+            print("--- %s" % v)
+            for line in log(v, base):
+                if pat.search(line):
+                    print("   ", line[-170:])
+        print("--- g4, last lines")
+        for line in log("g4", base)[-12:]:
+            print("   ", line[-170:])
+EOF
+```
+
+- [ ] Optional (2026-12-18, user: the failed lungs are excluded, 2-5 % per variant; a failed lung has no
+      static.npz, so `find_lungs` already leaves it out of the generation and the training). Paste the output
+      only to understand the hilum / solve failures.
+### 2.5 QC of the fraction lungs, and the generation gen_fraction_v1 (40 runs per lung, 12 workers)
+
+The QC and the generation can run together (the QC only reads). The generation leaves out base_luna16.json's 49
+lungs in each variant (`configs/train/base_fraction.json`, `--exclude-from`) and the lungs without static.npz.
+~2950 lungs x 40 = ~118k runs; test3 gave ~265 runs/h per worker: with 12 workers on the one GPU ~1.5-2 days if
+it scales (check the GPU memory with `nvidia-smi` in the first minutes: 12 processes share it). No training in
+parallel.
+
+```bash
+python scripts/qc_lungs.py --lungs "$G/lungs_fraction/*" --setups $G/fem_setups_fraction --csv $G/qc_fraction.csv
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/*" \
+  --exclude-from configs/train/base_fraction.json --cache $G/cache --generation gen_fraction_v1 \
+  --target 40 --workers 12 --device cuda > $G/gen_fraction_v1.log 2>&1 &
+python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 40 --watch 600
+```
+
+- [ ] Paste the QC summary (and attach `qc_fraction.csv`), and cache_status after ~1 h (throughput with 12 workers).
+- [ ] The trainings on `base_fraction.json`: commands added here after the generation.
