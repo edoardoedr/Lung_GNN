@@ -19,14 +19,11 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 - **No commits unless asked.** The user commits themself.
 - Results the user pastes (train_status, main_evaluate, cache_status, ...) go into `results/RESULTS.md` (dated,
   newest first, the numbers as printed; the current picture at the top kept up to date).
-- **Every result CSV the user attaches** (collect_results.py `results_*.csv`, qc CSVs): copy it into `results/csv/`
-  (its own name), add it to `files` of `results/runs.json` (and any new run to `runs`: data, loss, mirror), then
-  `python3 scripts/results_tables.py`: it rewrites `results/PER_PATIENT.md` (every patient / lung per run, with
-  mean ± SD (median) over all and over the 12 reference patients) and the **final table** of RESULTS.md (between
-  `<!-- final-table -->` markers: model, data, loss, mirror, |GNN − FEM| points and ASSD on val and cohort, ASSD
-  to the real lung of the GNN and of the FEM, the cohort columns on the 12 reference patients and on all 16; references
-  FEM fast / fraction on the 12). Never edit those two
-  by hand; then comment the new rows in RESULTS.md as before.
+- **Every result CSV the user attaches**: copy it into `results/csv/` (its own name). A collect_results.py
+  `results_*.csv` also goes into `files` of `results/runs.json` (a new run into `runs`: data, loss, mirror), then
+  `python3 scripts/results_tables.py` rewrites `results/PER_PATIENT.md` and the **final table** of RESULTS.md
+  (between `<!-- final-table -->` markers): never edit those two by hand; comment the new rows in RESULTS.md. QC
+  CSVs (`qc_*.csv`) stay out of runs.json (the script reads collect_results CSVs only).
 - **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
 - The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity
   functions, the physics losses its `CollapseResidual`. A physics change goes there (with its tests), and the
@@ -41,7 +38,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | Where | Use |
 |---|---|
 | Mac, conda env `lungfem` (`/opt/miniconda3/envs/lungfem/bin/python`) | torch 2.15 (cpu / mps), `eurelaps_lung` editable from `../lung_collapse`; **no** PhysicsNeMo, PyG, DGL. All tests run here |
-| Server (`/home/jovyan`, CUDA GPU), conda env `lunggnn` (`env/setup_server.sh`, check `env/check_env.py`) | prepare, generation, training; torch 2.13 cu129, PhysicsNeMo 2.3.0 + PyG (torch_geometric, torch_scatter), eurelaps_lung[server] editable; data under `/home/jovyan/Dataset_Lungs/GNN/{lungs,lungs_test,cache,runs}` |
+| Server (`/home/jovyan`, CUDA GPU), conda env `lunggnn` (`env/setup_server.sh`, check `env/check_env.py`) | prepare, generation, training; torch 2.13 cu129, PhysicsNeMo 2.3.0 + PyG (torch_geometric, torch_scatter), eurelaps_lung[server] editable; data under `/home/jovyan/Dataset_Lungs/GNN/{lungs,lungs_fraction,lungs_test,lungs_test_fraction,fem_setups,fem_setups_fraction,cache,runs}` |
 
 ## Commands
 
@@ -105,125 +102,93 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 
 ## Implementation notes
 
-- **Prepare, kind surfaces**: eurelaps_lung's `run_steps` calls `sys.exit(1)` on a failed step (its CLI); `prepare_lung`
-  runs the steps one at a time (`run_steps_one_by_one`) and turns that `SystemExit` into `StepFailed` (the step,
-  and the step's exception from `SystemExit.__context__` in one line), so a dataset goes on. `Progress` writes a
-  line per lung to the logger `eurelaps_gnn.progress` (all a brief console shows: `runner.setup_logging(brief=True)`,
-  Python warnings to the log file) and `_prepare/<dataset>/progress.{json,tsv}` (`scripts/prepare_status.py`). `run_lungs` runs the per-lung tasks
-  (`surfaces.surface_lung`, `config_lung`: module-level, pickled) in the main process or, `--workers N`, in a
-  spawned process pool (CUDA per process for the sign check; BLAS / ITK / torch threads = available CPUs / N); each lung logs
-  to `logs/lungs/<lung_id>.log`; results come back as tuples (no exception crosses a process). The lobe union (`merge.json`) is closed at
-  `merge_closing_mm` 5 mm, and at `merge_closing_retry_mm` 3 mm when the geometry step refuses it (2026-12-14, IDC:
-  at 3 mm 10 of 136 lungs kept a narrow gap ACVD / Netgen cannot mesh at any cluster count, at 5 mm 6 others
-  failed; the two differ on < 1 % of the surface, volume +0.1-0.3 %; `surfaces.surface_lung` catches the
-  geometry step's `StepFailed` only); a setup merged with other settings is merged, set up and prepared again (its
-  `problem.npz` and `lungs/<id>/` removed first).
-  A surface ACVD leaves non-manifold only at some cluster counts (spie_aapm BE002 left) and a trial Netgen that
-  crashes (LUNGx-CT028 left) are eurelaps_lung's business (its remesh retries, after 0.6.2), not this package's.
-
-- **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed>.npz`, written to a tmp file and renamed; its index
-  line goes to the writer's own `index/<worker>.jsonl` (appends never interleave); `claims/<lung>/<seed>` created
-  with `O_EXCL`; stale claims (older than 2 × max_solve_s × frames + 5 min) are taken over. A run file without its index line (writer killed between the two) is removed by the claim
-  that finds it, after a refresh with the claim in hand (2026-12-14: one such orphan stalled every worker on that
-  lung). The workers run in their own session (Ctrl-C reaches the generator, which stops them by the stop file) and
-  stop when their parent is gone. A generation is
-  defined by `generation.json` (the GenerateConfig without comments + eurelaps_lung version + rules hash): other
-  settings or another FEM version raise `GenerationMismatch`; a lung whose `lung.json` / `problem.npz` hash changed
-  too. `refresh()` reads only complete new lines. The index line carries per-frame `J_min`, volume ratio and wall
-  penetration, so the sampler filters frames without opening files.
-- **CPU threads**: `runner.available_cpus()` = `os.cpu_count()` bounded by the affinity and the cgroup quota. The
-  server's container shows 128 cores and allows 16 (2026-12-14): threads sized on 128 (4 generator workers x 32,
-  a training at torch's default) stalled a training's normaliser fit at 1600 % CPU. Prepare workers, generator
-  workers (`threads`) and the training process (`threads`, null = CPUs / 4) are sized on it.
-- **Rebasing a generation** (`scripts/rebase_generation.py`): a run's draw is a function of its own Sobol point,
-  one coordinate per parameter, so a new law for one parameter changes only the runs whose value changes; the
-  script keeps a run whose eurelaps_lung overrides are the same strings under the new `sampling` (nothing else
-  may change), moves the others to `_dropped/`, rewrites the index and `generation.json` (old settings under
-  `rebased`); the generator then solves the missing seeds first. Used 2026-12-14 on gen_v1: turn "collapsing"
-  (20 %) dropped, the data are turn "inflated" only (the user's model).
-- **Samplers yield descriptors** (`("run", path, frame, mirrored)` / `("load", lung, seed, lam, mirrored)`), so the
-  DataLoader workers (persistent) never hold a stale list; each worker has its own `StaticStore` and an LRU of open
-  runs. The mirror is decided in the sampler (deterministic per epoch).
+- **Prepare, kind surfaces**: eurelaps_lung's `run_steps` calls `sys.exit(1)` on a failed step; `prepare_lung` runs
+  the steps one by one and turns that `SystemExit` into `StepFailed` (step + the exception from `__context__`), so a
+  dataset goes on. `Progress`: a line per lung on the logger `eurelaps_gnn.progress` (the brief console) and
+  `_prepare/<dataset>/progress.{json,tsv}` (`scripts/prepare_status.py`). `--workers N`: a spawned process pool of
+  module-level tasks (`surfaces.surface_lung`, `config_lung`), threads = available CPUs / N, a log per lung in
+  `logs/lungs/`, results as tuples. The lobe union (`merge.json`) is closed at `merge_closing_mm` 5 mm, at
+  `merge_closing_retry_mm` 3 mm when the geometry step refuses it (IDC 2026-12-14: each value alone lost 6-10 of
+  136 lungs; < 1 % of the surface apart). A setup merged with other settings is redone from scratch. Remeshing
+  failures (ACVD non-manifold, Netgen crashes) are eurelaps_lung's business, not this package's.
+- **The cache** (`data/cache.py`): a run is `runs/<lung>/<seed:06d>.npz` (tmp + rename), its index line in the
+  writer's own `index/<worker>.jsonl`; claims `claims/<lung>/<seed>` with `O_EXCL`, taken over when older than
+  2 x max_solve_s x frames + 5 min. A run file without its index line (writer killed between the two) is removed by
+  the claim that finds it. A generation = `generation.json` (GenerateConfig + eurelaps_lung version + rules hash):
+  other settings, another FEM version or a changed `lung.json` / `problem.npz` raise `GenerationMismatch`. The index
+  line carries per-frame `J_min`, volume ratio and wall penetration (the sampler filters without opening files).
+- **Generator**: workers in their own session (Ctrl-C reaches the generator, which stops them by the stop file),
+  stopping when their parent is gone. `next_task`: the validation lungs' seeds 0..val_runs-1 first (`--val`), then
+  the lung with the fewest runs, its lowest free seed (breadth-first). One `LungSolver` per (worker, lung), an LRU of
+  `solver_cache`; per run `reset()`, `set_body`, `set_regions`, the ramp lam = k / frames warm-started; a reused
+  solver gives the fresh one's U exactly (`test_reuse_equals_fresh`). A dropped solver's GPU memory is freed
+  (`gc.collect()` + `empty_cache`); breadth-first over thousands of lungs: `--solver-cache 1` (12 workers x 4
+  solvers filled an A100 80GB, 2026-12-18). **No CUDA MPS**: both MPS pools hung within ~1 h (workers spinning in a
+  CUDA call), without MPS 49 h clean; 12 workers share the GPU (~3x one worker, the GPU is the limit). The worker's
+  extra overrides are `solver.device` and `solver.max_solve_s`; `lung_overrides` of a generation hold no machine
+  settings (they define it).
+- **CPU threads**: `runner.available_cpus()` = `os.cpu_count()` bounded by affinity and cgroup quota (the server's
+  container shows 128 cores, allows 16). Prepare workers, generator workers (`threads`) and the training (`threads`,
+  null = CPUs / 4) are sized on it.
+- **Sampling** (`generate/sampling.py`): the seed indexes a scrambled Sobol point of the lung (scramble =
+  crc32(generation seed / lung id)), one coordinate per parameter; E and q0 log-uniform; position classes by
+  weights; "lateral_up" = the side that puts this lung up (left lung up = gravity −x). `predict_command`: a run's
+  `main_predict.py` command (lung_collapse). **Rebasing** (`scripts/rebase_generation.py`): a new law for one
+  parameter changes only the runs whose value changes; the script keeps the runs with the same override strings,
+  moves the others to `_dropped/`, rewrites index and `generation.json` (gen_v1 2026-12-14: turn "inflated" only).
+- **Samplers yield descriptors** (`("run", path, frame, mirrored)` / `("load", lung, seed, lam, mirrored)`): the
+  persistent DataLoader workers never hold a stale list; each has its own `StaticStore` and an LRU of open runs; the
+  mirror is decided in the sampler (deterministic per epoch). The training refreshes the cache at each epoch
+  (`set_epoch`); the validation frames are fixed at its start (`validation_items`: seeds 0..val_runs-1).
 - **Batch.graphs** holds `GraphInfo` (key, load, q per triangle, body force), not the static arrays: losses and
-  metrics take the lung from the main process's `StaticStore` (`store[key]`, `store.residual(key, device, dtype,
-  barrier_floor)`, `store.jacobi(key, nu, ...)`, cached).
-- **Generator**: one `LungSolver` per (worker, lung) (an LRU of `solver_cache`); per run `solver.reset()`,
-  `set_body` when the run has a body force, `set_regions`, then the ramp lam = k / frames warm-started. A reused
-  solver gives the fresh solver's U exactly (`test_reuse_equals_fresh`). A dropped solver's GPU memory is freed (`gc.collect()` + `empty_cache`): 12 workers x 4 kept solvers
-  over thousands of lungs filled an A100 80GB (2026-12-18); `--solver-cache 1` when the runs go breadth-first. Both pools run under
-  CUDA MPS hung after ~1 h (the second at 35 GB): no MPS for the generator. The worker's extra overrides are
-  `solver.device` (pool config) and `solver.max_solve_s` (generation); `lung_overrides` of the generation must not
-  hold machine settings (they define the generation).
-- **Sampling** (`generate/sampling.py`): the run seed indexes a scrambled Sobol point of the lung (scramble =
-  crc32(generation seed / lung id)); E and q0 log-uniform in fixed boxes; position classes by weights;
-  "lateral_up" = the side that puts this lung up (left lung up = gravity −x). `predict_command` gives the
-  `main_predict.py` command of a run (lung_collapse).
-- **Fast and fraction models** (2026-12-16): since eurelaps_lung 0.5.0 a config may give the airway / vessel trees
-  a material of their own: as a per-tet stiffness factor on the standard mesh (`fraction`, eurelaps_lung's
-  prediction preset with the trees, the Slicer extension's Accurate) or as tets of their own on a refined mesh
-  (`conforming`). `data/static.require_supported` takes fast and fraction and refuses conforming (prepare,
-  generator worker, StaticStore, inference; `CollapseResidual` has no `structure_materials`). A fraction lung:
-  `DatasetConfig.model` "fraction" puts the trees as `inputs.<tree>` and eurelaps_lung's preset
-  (`predict.structure_overrides`: x100, 3.5 mm) before the dataset's overrides; `tet_scale_of` = eurelaps_lung's
-  `fraction_scale` on the solver option the FEM uses, stored in static.npz (version 2: `tet_scale`,
-  `node_log_stiffness` = log of the volume-weighted mean around a node, `edge_log_stiffness` = log of the mean of
-  the tets holding the edge; a version-1 file loads as ones / zeros); features v2 add them. The mirror: the
-  factors are per tet, unchanged by the reflection, but eurelaps_lung would rasterise the trees' surfaces onto
-  the mirrored mesh (wrong tets), so `StaticStore.residual` gives `CollapseResidual` the original's factors
-  (`tet_scale`, added to eurelaps_lung 2026-12-16; `tests/test_fraction.py`: mirrored = original to 1e-15). The
-  fast and fraction setups share `fem/setup/` in eurelaps_lung: a fraction dataset has its own `setups_dir` and
-  `output_dir` (`*_fraction.json`), never the 10 mm ones. The public fraction lungs come in three tree variants (2026-12-17, user): VeScan's trees cut at 4, 6, 8 generations (`*_fraction_g4.json`, `*_fraction.json` = g6, `*_fraction_g8.json`; `surfaces.structures` absolute with `{patient}`), spanning the cohort fits' tree volume (1.6-6.4 % of the lung); `DatasetConfig.variant` goes into the lung ids, not into patient_id (same split). The cohort's fraction lungs take the fits' trees (`trees_inflated_fitE_v4`), not the configs' `inputs.structures`. Prediction with a fraction surrogate
-  (`inference/predict.py`: `model` still refused) and the evaluation against `fitE_frac100` / `loo_frac100b`:
-  to do (NEXT.md phase 2).
-- **Residuals in RAM** (2026-12-16): a `CollapseResidual` is ~32 MB (the wall grid, 7.8 M floats); IDC + LUNA16
-  mirrored is ~1900 of them (60 GB). The training's `StaticStore(folders, device_residuals=data.residual_device_cache)`
-  builds each once on the CPU and copies it to the GPU on use (`to_device`: a copy of the eurelaps_lung objects
-  with their tensors moved), the last N kept there (LRU); `jacobi` takes the caller's `barrier_floor` so it reuses
-  that residual. The evaluations keep `None` (built on the device). Test: `test_losses.test_residual_device_cache`
-  (mps or cuda).
-- **Physics loss and inverted tets**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`); it is skipped
-  and counted (`skipped_graphs`), the `admissibility` term (det F only, always finite) brings it back.
-- **float32**: the residual of a FEM state in float32 is 1.3e-6 mm (Jacobi-scaled), float64 9.7e-7 mm. Two float32
-  bugs of `eurelaps_lung.fem.torch_physics` were found here and fixed there (2026-12-11): the wall field read
-  TorchFEM's centred coordinates against its absolute origin, and its stencil could leave the grid.
-- **Normaliser**: inputs mean / SD per channel, output scale only (mean 0) so the clamp acts on mm; fitted on
-  `data.normaliser_frames` frames at the start, frozen, in the model's state (buffers `norm.*`).
-- **Splits**: by patient (`prepare_report.json` `patient_id`), stratified by `split.stratify` with the rounding
-  carried across strata; `hold_out_dataset` = leave-one-dataset-out. Written to `split.json`.
-- **What comes from PhysicsNeMo and what not**: the models (`mgn_physicsnemo`); any of its optimisers through
-  `optim.type: "module:Class"`. Not its losses: the data term is a few lines, the physics is the FEM's residual
-  (PhysicsNeMo-Sym's PDEs would be another physics). The balancers ReLoBRaLo and SoftAdapt are rewritten from
-  PhysicsNeMo-Sym (same rules and defaults, numpy, testable on the Mac). GradNorm (needs per-term gradients of
-  the shared weights, one extra backward per term) is not written.
-- **Loss balancer**: one call of `CompositeLoss` = one balancer step, so call it once per training batch; the
-  validation `CompositeLoss` is built with `balance=False`. It sees the raw L_i (not w_i L_i: a weight schedule
-  is not a change of the loss); a step with a term ≤ 0 or non-finite (physics_residual with all graphs
-  skipped) is not recorded and reuses the last multipliers; a term switched on later starts at λ = 1.
-- **The training loop vs the PhysicsNeMo MeshGraphNet examples** (vortex_shedding_mgn, deforming_plate, read
-  2026-12-11): same Adam + exponential decay (theirs per step, ours per epoch of fixed steps); ours adds what they
-  lack: seeding, validation in `eval()` / `no_grad`, gradient clipping and its logged norm, stop on a
-  non-finite loss or gradient, atomic checkpoints with the scheduler, the balancer and the random states, resume
-  at epoch + 1 (vortex_shedding_mgn re-runs the saved epoch). Not taken (yet): AMP / GradScaler (the physics
-  loss wants float32; possible for exp1 only), DDP (one GPU), `pin_memory` (Batch has no `pin_memory()`),
-  `torch.compile`.
-- **Prediction** (`inference/predict.py`, `main_predict.py`): `eurelaps_lung.predict.configure` (split from its `run`,
-  2026-12-15: the physics of a prediction without the collapse step) gives the config; the network replaces only
-  the solve: `find_q0` (eurelaps_lung) with a forward pass as `solve`, `write_run` / `make_sequence` with
-  `SurrogateCore` (the FEM core's interface; `solve(lam q_run)` = the network at lam). The features' load is
-  checked against `LoadModel.forward_level` on every prediction. `fem_setup.mesh_size_mm` is forced to the training
-  lungs' size (the model's ranges): eurelaps_lung rebuilds a setup of another size, and the cohort configs ask 3.5
-  mm while their campaign-v3 setups (and the training) are 10 mm. 2026-12-15: a test linked karl04's `fem/` into a
-  temporary output_dir and that rebuild overwrote `results/FEM_v3/karl04/fem/setup` (restored: fem_setup with the
-  v3 settings, identical to static.npz of the fixtures). Never link a setup into a run folder: copy it. The
-  evaluation predicts with `rebuild=False` (`setup_change`: an error instead of a new setup in someone's data).
-  `main_predict` only predicts (user, 2026-12-15): the comparisons, with the FEM or with the real lungs, are
-  `main_evaluate`'s.
-- **PhysicsNeMo → plain torch** (`inference/export.py`): MeshGraphNet 2.3.0 has the layout of mgn_torch (MLP
-  `model.{0,2,4}` Linear + `5` LayerNorm, decoder without norm, `processor_layers` = edge, node, edge, ...); its node
-  MLP takes [aggregated, node] (mgn_torch [node, aggregated]): the first weight's column halves are swapped.
-  Tested against PhysicsNeMo's forward written out in `tests/test_inference.py` (4e-7); `--check-lung` compares
-  with the real PhysicsNeMo model on the server.
-- **mgn_physicsnemo** is written against PhysicsNeMo 2.3.0 (source read 2026-12-12): same constructor arguments;
-  `forward` takes a PyG `Data` only (DGL gone) and needs torch_scatter; messages go `edge_index[0] → [1]`, as in
-  mgn_torch. Runs on the server (2026-12-14: `env/check_env.py` 0.48 s / step and 16.4 GB for 16 graphs x 1200
-  nodes on the A100 MIG 3g.40gb; the contract test passes); not on the Mac (no PhysicsNeMo). `bistride_mgn_physicsnemo` raises (hierarchy not built).
+  metrics take the lung from the main process's `StaticStore` (`store[key]`, `store.residual(...)`,
+  `store.jacobi(...)`, cached).
+- **Fast and fraction models**: eurelaps_lung (>= 0.5.0) gives the airway / vessel trees a material as a per-tet
+  stiffness factor on the standard mesh (`fraction`, its prediction preset, x100 at 3.5 mm) or as own tets on a
+  refined mesh (`conforming`: refused here by `data/static.require_supported`; `CollapseResidual` has no
+  `structure_materials`). `DatasetConfig.model` "fraction" puts the trees as `inputs.<tree>` and the preset before
+  the dataset's overrides; static.npz version 2 stores `tet_scale`, `node_log_stiffness` (log of the
+  volume-weighted mean around a node), `edge_log_stiffness` (log of the mean over the edge's tets); a version-1 file
+  loads as ones / zeros; features v2 add them. Mirror: the factors are per tet and unchanged, but eurelaps_lung
+  would rasterise the trees onto the mirrored mesh, so `StaticStore.residual` passes the original's `tet_scale`
+  (`tests/test_fraction.py`: mirrored = original to 1e-15). Fast and fraction setups share `fem/setup/`: a fraction
+  dataset has its own `setups_dir` / `output_dir` (`*_fraction*.json`). Public fraction lungs in three variants
+  (user, 2026-12-17): VeScan trees cut at 4, 6, 8 generations (`*_fraction_g4.json`, `*_fraction.json` = g6,
+  `*_fraction_g8.json`), spanning the cohort fits' tree volume (1.6-6.4 % of the lung); `DatasetConfig.variant` goes
+  into the lung ids (`..._<side>_g6`), not into patient_id (same split; `split.val_from` accepts an earlier split's
+  lung id + `_<variant>`). The cohort's fraction lungs take the fits' trees (`trees_inflated_fitE_v4`). To do
+  (NEXT.md): prediction with a fraction surrogate (`inference/predict.py` refuses `model`), evaluation against
+  `fitE_frac100` / `loo_frac100b`.
+- **Residuals in RAM**: a `CollapseResidual` is ~32 MB (the wall grid); IDC + LUNA16 mirrored ~1900 of them. The
+  training's `StaticStore(folders, device_residuals=data.residual_device_cache)` builds each on the CPU and keeps the
+  last N on the GPU (LRU, `to_device`); `jacobi` takes the caller's `barrier_floor` to reuse it. Evaluations build
+  on the device. Test: `test_losses.test_residual_device_cache`.
+- **Physics loss**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`): skipped and counted
+  (`skipped_graphs`); the `admissibility` term (det F, always finite) brings it back. float32: the residual of a FEM
+  state is 1.3e-6 mm (Jacobi-scaled; float64 9.7e-7); two float32 bugs of eurelaps_lung's `torch_physics` were
+  fixed there (2026-12-11).
+- **Normaliser**: inputs mean / SD per channel, output scale only (mean 0, the clamp acts on mm); fitted on
+  `data.normaliser_frames` frames at the start, frozen, in the model's buffers `norm.*`.
+- **Splits**: by patient (`patient_id`), stratified by `split.stratify` with the rounding carried across strata;
+  `hold_out_dataset` = leave-one-dataset-out; `val_from` = an earlier split's validation set exactly. `split.json`.
+- **PhysicsNeMo**: taken are the models (`mgn_physicsnemo`, written against 2.3.0: PyG `Data` only, needs
+  torch_scatter, messages `edge_index[0] → [1]` as in mgn_torch; `checkpoint_segments` for the 3.5 mm graphs;
+  `bistride_mgn_physicsnemo` raises) and its optimisers via `optim.type: "module:Class"`. Not its losses (the
+  physics is the FEM's residual). ReLoBRaLo and SoftAdapt are rewritten from PhysicsNeMo-Sym (numpy, same rules);
+  GradNorm is not written. Server, 10 mm: 0.48 s / step and 16.4 GB for 16 graphs x 1200 nodes.
+- **Loss balancer**: one `CompositeLoss` call = one balancer step (once per training batch; validation with
+  `balance=False`); it sees the raw L_i; a step with a term ≤ 0 or non-finite is not recorded (last multipliers
+  reused); a term switched on later starts at λ = 1.
+- **Training loop** (vs PhysicsNeMo's MeshGraphNet examples, 2026-12-11): same Adam + exponential decay (ours per
+  epoch); ours adds seeding, validation in `eval()` / `no_grad`, clipping with its logged norm, stop on non-finite
+  loss / gradient, atomic checkpoints (scheduler, balancer, random states), resume at epoch + 1. Not taken: AMP, DDP,
+  `pin_memory`, `torch.compile`.
+- **Prediction** (`inference/predict.py`, `main_predict.py`, only predicts: comparisons are `main_evaluate`'s):
+  `eurelaps_lung.predict.configure` gives the config; the network replaces only the solve (`find_q0` with a forward
+  pass, `write_run` / `make_sequence` with `SurrogateCore`); the load is checked against `LoadModel.forward_level`.
+  `fem_setup.mesh_size_mm` is forced to the training lungs' size, and the evaluation predicts with `rebuild=False`
+  (`setup_change` is an error): eurelaps_lung rebuilds a setup of another size in place. **Never link a setup into
+  a run folder: copy it** (2026-12-15 a linked setup of karl04 was overwritten).
+- **PhysicsNeMo → plain torch** (`inference/export.py`): MeshGraphNet 2.3.0 has mgn_torch's layout except the node
+  MLP's input order ([aggregated, node]): the first weight's column halves are swapped. Tested in
+  `tests/test_inference.py` (4e-7); `--check-lung` compares with PhysicsNeMo on the server.
