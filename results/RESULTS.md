@@ -597,7 +597,7 @@ The cohort's FEM fits, q0 / E [Pa] / collapse % (fast fitE_on003 | fraction fitE
 - Decision (user, 2026-12-17): the public fraction lungs in two tree variants, `g6` (VeScan cut at 6) and `whole`
   (TotalSegmentator's); new dataset key `variant` (in the lung ids, not in patient_id: same split);
   `*_fraction.json` = g6, `*_fraction_whole.json` = whole.
-- 2.3e (2026-12-17), VeScan cuts on the public lungs (first 20 patients per dataset, both lungs, 10 mm setups;
+- 2.3e (2026-12-17, `results/csv/tree_volume_cuts.csv`), VeScan cuts on the public lungs (first 20 patients per dataset, both lungs, 10 mm setups;
   113 lungs with every set; g12 not in the output), tree % p5 / p25 / p50 / p75 / p95, veins mL median, volume /
   whole median: whole 4.80 / 5.49 / 6.22 / 6.92 / 7.87, 48.8, 1.00; g4 0.90 / 1.12 / 1.35 / 1.67 / 2.63, 14.1,
   0.22; g6 2.29 / 2.80 / 3.29 / 3.74 / 5.16, 25.8, 0.52; g8 3.70 / 4.24 / 4.84 / 5.58 / 6.81, 37.0, 0.79; g10
