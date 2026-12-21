@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from torch.utils.data import DataLoader
 
 from ..config import GenerateConfig, build, read_json, strip_comments
-from . import features
+from . import features, manifest
 from .cache import Cache
 from .dataset import Collate, GraphDataset
 from .normalise import Normaliser
-from .samplers import FixedSampler, LoadsSampler, LungBalancedSampler, validation_items
+from .samplers import FixedSampler, LoadsSampler, LungBalancedSampler
 from .splits import lung_meta, split_lungs
 from .static import StaticStore, find_lungs
 
@@ -32,9 +32,21 @@ class DataSetup:
     split: dict
     generate: GenerateConfig
 
+    @property
+    def frozen(self):
+        """The training runs are a fixed set (data.cache.freeze / frames_from)."""
+        return getattr(self.train_sampler, "entries", None) is not None
+
+    def counts(self):
+        """{lung_id: {ok, failed, frames}} of the runs seen: the frozen set's, or the whole cache's."""
+        if not self.frozen:
+            return self.cache.counts()
+        return {l: dict(ok=sum(e.status == "ok" for e in es), failed=sum(e.status == "failed" for e in es),
+                        frames=sum(e.n_frames for e in es)) for l, es in self.train_sampler.entries.items()}
+
     def set_epoch(self, epoch):
-        """Before each epoch: the runs finished meanwhile enter the sampler."""
-        new = self.cache.refresh() if self.cache is not None else 0
+        """Before each epoch: the runs finished meanwhile enter the sampler (not when the frame set is frozen)."""
+        new = self.cache.refresh() if self.cache is not None and not self.frozen else 0
         self.train_sampler.set_epoch(epoch)
         return new
 
@@ -103,17 +115,21 @@ def build_data(cfg, run_dir, normaliser_state=None):
             if d.source == "online":
                 cache.wait(ready, d.warmup.timeout_s, what="the warm-up runs", alive=pool.alive)
             cache.refresh()
+        train_runs = val_runs = None
+        if cache is not None:
+            train_runs, val_runs = manifest.for_training(
+                d, cache, train, val, run_dir, normaliser_state is not None, cfg.path(d.cache.frames_from))
         ds = GraphDataset(folders, spec, gen, d.static_cache)
         if d.source == "loads":
             sampler = LoadsSampler(train, d.steps_per_epoch, d.batch_graphs, gen.frames, cfg.seed, d.augment.mirror,
                                    d.curriculum)
         else:
             sampler = LungBalancedSampler(cache, train, d.steps_per_epoch, d.batch_graphs, d.sampler, phi, cfg.seed,
-                                          d.augment.mirror, d.cache.until, d.cache.max_runs_per_lung)
+                                          d.augment.mirror, d.cache.until, d.cache.max_runs_per_lung, train_runs)
         train_loader = _loader(ds, sampler, d.batch_graphs, d.loader_workers, spec.id)
         val_loader = None
         if cache is not None and val:
-            items = validation_items(cache, val, vr, cfg.validate.max_samples, cfg.seed)
+            items = manifest.subset(manifest.items_of(val_runs), cfg.validate.max_samples, cfg.seed)
             if items:
                 val_loader = _loader(ds, FixedSampler(items), d.batch_graphs, d.loader_workers, spec.id)
                 log.info("validation set: %d frames of %d lungs (fixed)", len(items), len(val))
@@ -124,7 +140,7 @@ def build_data(cfg, run_dir, normaliser_state=None):
         if normaliser_state is not None:
             norm.load_state_dict(normaliser_state)
         else:
-            norm.fit(_normaliser_batches(ds, cache, train, d, cfg.seed, phi, gen, spec))
+            norm.fit(_normaliser_batches(ds, cache, train, d, cfg.seed, phi, gen, spec, train_runs))
             log.info("normaliser: %s", norm.summary())
         return DataSetup(store, spec, train_loader, val_loader, sampler, cache, pool, norm, split, gen)
     except BaseException:
@@ -133,14 +149,14 @@ def build_data(cfg, run_dir, normaliser_state=None):
         raise
 
 
-def _normaliser_batches(ds, cache, train, d, seed, phi, gen, spec):
+def _normaliser_batches(ds, cache, train, d, seed, phi, gen, spec, train_runs=None):
     """Up to data.normaliser_frames frames of the training lungs (main process, no workers)."""
     n = max(1, d.normaliser_frames // d.batch_graphs)
     if d.source == "loads":
         s = LoadsSampler(train, n, d.batch_graphs, gen.frames, seed + 1)
     else:
         s = LungBalancedSampler(cache, train, n, d.batch_graphs, d.sampler, phi, seed + 1, False,
-                                d.cache.until, d.cache.max_runs_per_lung)
+                                d.cache.until, d.cache.max_runs_per_lung, train_runs)
     items = list(s)
     coll = Collate(spec.id)
     t0, last = time.time(), time.time()

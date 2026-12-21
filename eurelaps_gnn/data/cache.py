@@ -291,6 +291,10 @@ class Cache:
                and (until is None or e.time <= until)]
         return out[:max_runs] if max_runs is not None else out
 
+    def finished(self, lung_id):
+        """The runs `counts` counts (ok and failed, those without a converged frame too), in completion order."""
+        return [e for e in self._runs.get(lung_id, ()) if e.status in ("ok", "failed")]
+
     def all_runs(self):
         return [e for v in self._runs.values() for e in v]
 

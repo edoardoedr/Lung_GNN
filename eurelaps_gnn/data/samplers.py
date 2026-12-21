@@ -10,6 +10,8 @@ import math
 import numpy as np
 from torch.utils.data import Sampler
 
+from .manifest import items_of, subset
+
 
 def frame_ok(entry, k, phi, cfg):
     """A frame passes the optional thresholds of config.SamplerConfig (values from the index line)."""
@@ -25,14 +27,17 @@ def frame_ok(entry, k, phi, cfg):
 
 class LungBalancedSampler(Sampler):
     """Uniform over the lungs with runs, then `recent_fraction` of the draws from the lung's last `recent_runs`
-    runs, the rest from all; a frame at random (GNN_PLAN.md 5b.4). One epoch = steps x batch_graphs draws."""
+    runs, the rest from all; a frame at random (GNN_PLAN.md 5b.4). One epoch = steps x batch_graphs draws.
+    entries: a frozen frame set {lung_id: [RunEntry]} (data/manifest.py) instead of the cache's runs at each epoch."""
 
     def __init__(self, cache, lung_ids, steps, batch_graphs, cfg, phi=None, seed=0, mirror=False,
-                 until=None, max_runs=None):
+                 until=None, max_runs=None, entries=None):
         self.cache, self.lung_ids, self.cfg = cache, list(lung_ids), cfg
         self.steps, self.batch_graphs, self.seed, self.mirror = steps, batch_graphs, seed, mirror
         self.phi = phi or {}
         self.until, self.max_runs = until, max_runs
+        self.entries = None if entries is None else {
+            l: [e for e in es if e.status in cfg.keep] for l, es in entries.items()}
         self.set_epoch(0)
 
     def set_epoch(self, epoch):
@@ -43,6 +48,8 @@ class LungBalancedSampler(Sampler):
         return self.steps * self.batch_graphs
 
     def _runs(self, lung_id):
+        if self.entries is not None:
+            return self.entries.get(lung_id, [])
         return self.cache.runs(lung_id, tuple(self.cfg.keep), self.until, self.max_runs)
 
     def __iter__(self):
@@ -79,15 +86,7 @@ class FixedSampler(Sampler):
 def validation_items(cache, val_ids, val_runs, max_samples=None, seed=0):
     """Every frame of the validation lungs' seeds 0..val_runs-1 (the same set for every experiment of a
     generation, GNN_PLAN.md 5b.3)."""
-    items = []
-    for lung in val_ids:
-        for e in cache.runs(lung, ("ok", "failed")):
-            if e.seed < val_runs:
-                items += [("run", e.path, k, False) for k in range(e.n_frames)]
-    if max_samples is not None and len(items) > max_samples:
-        idx = np.random.default_rng(seed).choice(len(items), max_samples, replace=False)
-        items = [items[i] for i in sorted(idx)]
-    return items
+    return subset(items_of({l: [e for e in cache.runs(l) if e.seed < val_runs] for l in val_ids}), max_samples, seed)
 
 
 class LoadsSampler(Sampler):

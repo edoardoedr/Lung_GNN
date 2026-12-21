@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Check the training env (env/setup_server.sh): versions, the GPU, torch_scatter on it, PhysicsNeMo's
-MeshGraphNet forward + backward on a batch of our size (time and memory per step), the FEM's libraries.
+MeshGraphNet forward + backward on a batch of our size (time and memory per step), its Transolver on one lung of
+each mesh size, the FEM's libraries.
 
     python env/check_env.py [--graphs 16] [--nodes 1200] [--cpu]
 
@@ -98,6 +99,36 @@ def physicsnemo_mgn(graphs, nodes, device):
     return f
 
 
+def physicsnemo_transolver(nodes, device):
+    """Transolver (models/transolver.py's arguments and defaults) on one lung of `nodes` nodes: features v2 (30 node
+    channels) + coordinates, forward + backward, without and with activation checkpointing."""
+    def f():
+        import torch
+        from physicsnemo.models.transolver import Transolver
+        x, pos = torch.randn(1, nodes, 30, device=device), torch.randn(1, nodes, 3, device=device)
+        out = []
+        for ck in (False, True):
+            torch.manual_seed(0)
+            net = Transolver(functional_dim=30, out_dim=3, embedding_dim=3, n_layers=6, n_hidden=128, n_head=4,
+                             slice_num=32, use_te=False, activation_checkpointing=ck).to(device)
+            if device == "cuda":
+                torch.cuda.reset_peak_memory_stats()
+            times = []
+            for _ in range(3):
+                t0 = time.time()
+                y = net(x, embedding=pos)
+                y.square().mean().backward()
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                times.append(time.time() - t0)
+            assert y.shape == (1, nodes, 3) and torch.isfinite(y).all()
+            mem = ", peak %.1f GB" % (torch.cuda.max_memory_allocated() / 2 ** 30) if device == "cuda" else ""
+            out.append("%s%.3f s / graph%s" % ("checkpointed " if ck else "", min(times[1:]), mem))
+            del net, y
+        return "%d nodes: %s" % (nodes, "; ".join(out))
+    return f
+
+
 def edge_direction():
     """PhysicsNeMo aggregates on edge_index[1], as mgn_torch: one edge 0 -> 1, node 0 gets no message."""
     import torch
@@ -138,6 +169,8 @@ def main():
     check("torch_scatter on " + dev, scatter(dev))
     check("MGN edge direction", edge_direction)
     check("PhysicsNeMo MGN on " + dev, physicsnemo_mgn(a.graphs, a.nodes, dev))
+    for n in (a.nodes, 14700, 58000):             # 10 mm; 3.5 mm: the mean lung and the largest
+        check("PhysicsNeMo Transolver on " + dev, physicsnemo_transolver(n, dev))
     check("eurelaps_lung", eurelaps_lung)
     for m in ("eurelaps_gnn", "vtk", "itk", "SimpleITK", "netgen", "pyacvd", "nvmath", "warp", "scipy", "numpy"):
         check(m, version(m))

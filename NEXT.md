@@ -86,11 +86,24 @@ Commands: [RUNBOOK.md](RUNBOOK.md) phase 2.
 - [ ] Graphs 20-50x larger: BiStride (raises now) or a neural operator if MGN's reach (15 blocks ~ 50 mm at
       3.5 mm) or memory is the limit.
 
-## Phase 3: neural operators (GNN_PLAN.md 7.4, M6b; ~2-3 weeks)
+## Phase 3: neural operators (NEURAL_OPERATORS_PLAN.md; GNN_PLAN.md 7.4, M6b)
 
-- [ ] Transolver (PhysicsNeMo; padding + mask for graphs of different size), GINO (`neuraloperator` in `lunggnn`;
-      latent grid with the signed distance of `problem.wall_grid`), DeepONet (branch = load + geometry code).
-- [ ] Contract tests, predict / evaluate for non-MGN models (the export is MGN → mgn_torch only).
+- [x] Phase A, shared infrastructure (2026-12-21, tests on the Mac): the batch carries the geometry in mm (`pos`,
+      `vol`, `origin`, `box`); one sample assembly for training and prediction (`dataset.sample_item`); `extends`
+      replaces a model of another type; frame sets (`data/manifest.py`, `data.cache.freeze` / `frames_from`,
+      `scripts/freeze_frames.py`, `frames` in the evaluations); `step_s` and the GPU memory peaks in metrics.csv.
+- [ ] Phase B, Transolver (`models/transolver.py`, `exp_no_transolver_fast.json`): written against PhysicsNeMo
+      2.3.0's source; on the Mac its wrapper runs on a stand-in only. Left: the contract test, the timings and the
+      smoke training on the server (RUNBOOK.md 3), then the training (stage 1).
+- [ ] Phase C, GeoTransolver, once B's server test passes (same batching, `ragged.per_graph`).
+- [ ] Phase D, GINO (neuraloperator 2.0.0, the last release; its source read 2026-12-21), before pinning it:
+      without Open3D its neighbour search is a dense distance matrix (32^3 grid points x 58k nodes: ~8 GB each of
+      several copies at 3.5 mm), so the pairs should come from the regular grid instead; its reduction is
+      torch_scatter's `segment_csr`, a compiled kernel that a CPU-only torch_scatter (setup_server.sh's fallback)
+      does not run on the GPU: check on the server. The latent box: karl04 is 331 mm high.
+- [ ] Fraction: prediction and evaluation of a fraction surrogate (phase 2 above), the trained physical model in the
+      model file's ranges; gradient accumulation if an operator needs a smaller batch than the baseline's.
+- [ ] Phase E, DeepONet: optional.
 - [ ] Experiments: the three on exp1, the best with physics (PINO), learning curve per architecture.
 
 ## Other to-dos

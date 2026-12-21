@@ -8,14 +8,12 @@ The validation patients chose the best checkpoint (and the experiments), so thei
 the cohort (against fem / real) is the test.
 """
 
-import hashlib
 import json
 from pathlib import Path
 
-import numpy as np
-
 from ..config import TrainConfig, load
 from ..data import generation_settings
+from ..data import manifest
 from ..data.cache import Cache
 from ..data.samplers import validation_items
 from ..data.static import find_lungs
@@ -34,32 +32,34 @@ def train_config(run_dir, base=None):
     return cfg
 
 
-def split_frames(tcfg, run_dir, which="val", max_frames=None, seed=0):
-    """(folders, cache, GenerateConfig, items, lung ids) of a run's split `which` (val | train)."""
+def split_frames(tcfg, run_dir, which="val", max_frames=None, seed=0, frames=None):
+    """(folders, cache, GenerateConfig, items, lung ids) of a run's split `which` (val | train): the frames saved in
+    its frames.json (data/manifest.py); a run without one (before 2026-12-21) or whose training runs were not frozen:
+    the cache's as they are now. frames: another frames.json, its validation frames instead of the run's (val only:
+    an older network on the frames of a newer one)."""
     split = json.loads((Path(run_dir) / "split.json").read_text())
     d = tcfg.data
     folders = find_lungs(d.lungs, tcfg.base_dir, d.exclude)
     gen, gen_raw = generation_settings(tcfg)
     cache = Cache(tcfg.path(d.cache.dir), d.cache.generation, gen_raw, folders)
     cache.refresh()
-    ids = [l for l in split[which] if l in folders]
-    if len(ids) < len(split[which]):
-        raise FileNotFoundError("%s: %d %s lung(s) of split.json not found in data.lungs: %s" % (
-            run_dir, len(split[which]) - len(ids), which, ", ".join(sorted(set(split[which]) - set(ids)))))
-    if which == "val":
+    own = Path(run_dir) / manifest.FILE
+    if frames is not None:
+        if which != "val":
+            raise ValueError("frames: only with the split val")
+        saved = manifest.read(frames)
+    else:
+        saved = manifest.read(own) if own.is_file() else None
+    wanted = split[which] if frames is None else list(saved["val"])
+    ids = [l for l in wanted if l in folders]
+    if len(ids) < len(wanted):
+        raise FileNotFoundError("%s: %d %s lung(s) of %s not found in data.lungs: %s" % (
+            run_dir, len(wanted) - len(ids), which, "split.json" if frames is None else frames,
+            ", ".join(sorted(set(wanted) - set(ids)))))
+    if saved is not None and saved[which] is not None:
+        items = manifest.items_of(manifest.entries(saved, which, cache))
+    elif which == "val":
         items = validation_items(cache, ids, d.generate.val_runs_per_lung)
     else:
-        items = [("run", e.path, k, False) for l in ids for e in cache.runs(l, ("ok", "failed"))
-                 for k in range(e.n_frames)]
-    if max_frames and len(items) > max_frames:
-        idx = np.random.default_rng(seed).choice(len(items), max_frames, replace=False)
-        items = [items[i] for i in sorted(idx)]
-    return folders, cache, gen, items, ids
-
-
-def signature(items):
-    """A short hash of a frame set: two runs with the same signature were evaluated on the same frames."""
-    h = hashlib.sha1()
-    for it in items:
-        h.update(("%s|%s|%d|%d\n" % (Path(it[1]).parent.name, Path(it[1]).stem, it[2], it[3])).encode())
-    return h.hexdigest()[:10]
+        items = manifest.items_of({l: cache.runs(l) for l in ids})
+    return folders, cache, gen, manifest.subset(items, max_frames, seed), ids

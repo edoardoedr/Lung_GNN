@@ -154,7 +154,8 @@ def run(cfg, top=15):
 def run_split(cfg, top=15):
     """against "split": each run on the frames of its own split cfg.split (val | train), its own lungs and
     generation; the comparison says which runs share the same frames (signature)."""
-    from .split import signature, split_frames, train_config
+    from ..data.manifest import generation_of, signature
+    from .split import split_frames, train_config
     device = resolve_device(cfg.device)
     results = {}
     for run_dir in run_folders(cfg):
@@ -163,24 +164,27 @@ def run_split(cfg, top=15):
             continue
         log.info("=== %s ===", run_dir.name)
         tcfg = train_config(run_dir)
-        folders, cache, gen, items, ids = split_frames(tcfg, run_dir, cfg.split, cfg.max_frames, cfg.seed)
+        folders, cache, gen, items, ids = split_frames(tcfg, run_dir, cfg.split, cfg.max_frames, cfg.seed,
+                                                         cfg.path(cfg.frames))
         if not items:
             log.warning("%s: no %s frame in %s, skipped", run_dir.name, cfg.split, cache.dir)
             continue
         sig = signature(items)
         rows, s, bins = evaluate_run(cfg, run_dir, cache, folders, items, gen, device, check=cfg.split == "val",
-                                     extra=dict(split=cfg.split, split_lungs=len(ids), frames_signature=sig))
-        print("\n=================== %s (epoch %s, %s): %s, %d lungs, %d frames [%s] ===================" % (
-            run_dir.name, s["epoch"], s["model"], cfg.split, len(ids), len(items), sig))
+                                     extra=dict(split=cfg.split, split_lungs=len(ids), frames_signature=sig,
+                                                frames_generation=generation_of(items)))
+        print("\n=================== %s (epoch %s, %s): %s, %d lungs, %d frames [%s, %s] ===================" % (
+            run_dir.name, s["epoch"], s["model"], cfg.split, len(ids), len(items), s["frames_generation"], sig))
         F.summary(rows, top, cfg.groups or None, bins.rows())
         print("\nwritten: %s" % (run_dir / "eval" / cfg.name))
         results[run_dir.name] = s
     if not results:
         raise ValueError("no run evaluated (runs: %s)" % cfg.runs)
-    sigs = {s["frames_signature"] for s in results.values()}
+    sigs = {(s["frames_generation"], s["frames_signature"]) for s in results.values()}    # same seeds of another
+    # generation: other frames
     if len(sigs) > 1:
         log.warning("the runs were evaluated on %d different frame sets (other splits or generations): compare "
-                    "within the same signature", len(sigs))
+                    "within the same generation and signature (frames: one frames.json for every run)", len(sigs))
     comparison(cfg, results)
     return results
 
@@ -197,7 +201,8 @@ def comparison(cfg, results):
     for name, s in results.items():
         for g, st in [("all", s["overall"])] + sorted(s["groups"].items()):
             rows.append(dict(run=name, group=g, frames=st.get("frames"), lungs=st.get("lungs"),
-                             frames_signature=s.get("frames_signature"), **{k: st.get(k) for k, _ in COLUMNS}))
+                             frames_signature=s.get("frames_signature"), **{k: st.get(k) for k, _ in COLUMNS},
+                             frames_generation=s.get("frames_generation")))
     print("\n=================== comparison (%s) ===================" % cfg.name)
     sig = any(r["frames_signature"] for r in rows)
     print("  %-22s %-10s %6s " % ("run", "group", "frames") + ("%-11s" % "frame set" if sig else "")

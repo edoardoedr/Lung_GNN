@@ -8,7 +8,7 @@
     Batch        several samples, graphs concatenated
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -118,6 +118,12 @@ class Batch:
     y: Tensor | None              # (N, 3) target displacement (mm), or None
     graphs: list                  # GraphInfo per graph
     spec_id: str = ""             # FeatureSpec.id the features were built with
+    # the geometry in physical units, for the models that work on coordinates (operators): None in a batch built
+    # without it (`geometry` says so); the normalised channels of x lose the lung's size
+    pos: Tensor | None = None     # (N, 3) reference nodes relative to the hilum centre, mm, LPS axes
+    vol: Tensor | None = None     # (N,) nodal volume, mm3 (a quarter of the adjacent tets)
+    origin: Tensor | None = None  # (B, 3) the hilum centre in the lung's frame, mm: pos + origin = LungStatic.pos
+    box: Tensor | None = None     # (B, 2, 3) bounding box (min, max) of each graph's pos, mm
 
     @property
     def num_graphs(self):
@@ -128,12 +134,18 @@ class Batch:
         p = self.ptr.tolist()
         return [t[p[i]:p[i + 1]] for i in range(len(p) - 1)]
 
+    def geometry(self, *names):
+        """The physical geometry tensors asked for (pos, vol, origin, box); an error if the batch has none."""
+        out = [getattr(self, n) for n in names]
+        missing = [n for n, t in zip(names, out) if t is None]
+        if missing:
+            raise ValueError("the batch has no %s: build it with data.dataset.sample_item + collate" % ", ".join(missing))
+        return out[0] if len(out) == 1 else out
+
     def to(self, device, dtype=None):
+        """Every tensor on `device`, the floating point ones in `dtype`."""
         def mv(t):
-            if t is None:
-                return None
             t = t.to(device)
             return t.to(dtype) if dtype is not None and t.is_floating_point() else t
-        return Batch(mv(self.x), mv(self.edge_attr), mv(self.edge_index), mv(self.graph), mv(self.ptr),
-                     mv(self.clamped), mv(self.free), mv(self.surface), mv(self.globals), mv(self.y),
-                     self.graphs, self.spec_id)
+        return replace(self, **{f.name: mv(getattr(self, f.name)) for f in fields(self)
+                                if isinstance(getattr(self, f.name), Tensor)})

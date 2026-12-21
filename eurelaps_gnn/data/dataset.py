@@ -23,6 +23,18 @@ def _run(path):
     return open_run(path)
 
 
+def sample_item(static, load, spec, U=None, meta=None):
+    """One graph's tensors from a lung and a load, what `collate` takes: the only place where a sample is
+    assembled (the training, the evaluations and the prediction see the same representation)."""
+    x, e, g, info = features.build(static, load, spec)
+    if meta is not None:
+        info.meta = meta
+    pos = static.pos - static.hilum_center
+    return dict(x=x, edge_attr=e, edge_index=static.edge_index, globals=g, info=info, y=U,
+                node_type=static.node_type, n=static.n_nodes, pos=pos, vol=static.vol_node,
+                origin=static.hilum_center, box=torch.stack([pos.amin(0), pos.amax(0)]))
+
+
 class GraphDataset(Dataset):
     """folders: {lung_id: prepared folder}; spec: FeatureSpec; generate: GenerateConfig (source "loads")."""
 
@@ -63,10 +75,7 @@ class GraphDataset(Dataset):
             load = load.mirrored()
             if U is not None:
                 U = U * torch.tensor([-1.0, 1.0, 1.0])
-        x, e, g, info = features.build(static, load, self.spec)
-        info.meta = dict(meta, lung_id=lung_id, mirrored=bool(mirrored))
-        return dict(x=x, edge_attr=e, edge_index=static.edge_index, globals=g, info=info, y=U,
-                    node_type=static.node_type, n=static.n_nodes)
+        return sample_item(static, load, self.spec, U, dict(meta, lung_id=lung_id, mirrored=bool(mirrored)))
 
     def _drawn_load(self, lung_id, seed, lam):
         """A load of the generation law without a FEM solve (physics-only training)."""
@@ -103,7 +112,9 @@ def collate(items, spec_id=""):
                  edge_index=ei, graph=torch.repeat_interleave(torch.arange(len(items)), torch.tensor(sizes)),
                  ptr=ptr, clamped=nt == 2, free=nt != 2, surface=nt >= 1,
                  globals=torch.stack([it["globals"] for it in items]), y=y,
-                 graphs=[it["info"] for it in items], spec_id=spec_id)
+                 graphs=[it["info"] for it in items], spec_id=spec_id,
+                 pos=torch.cat([it["pos"] for it in items]), vol=torch.cat([it["vol"] for it in items]),
+                 origin=torch.stack([it["origin"] for it in items]), box=torch.stack([it["box"] for it in items]))
 
 
 class Collate:

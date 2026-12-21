@@ -31,10 +31,39 @@ def test_extends_and_overrides():
     _raises(lambda: apply_overrides(raw, ["b.x=1"]), "not a section")
 
 
+def test_model_replaced_by_extends():
+    """A child config with another model.type replaces the parent's model; the same type (or none) merges into it;
+    --set still reaches single parameters."""
+    d = TMP / "cfg"
+    d.mkdir(parents=True, exist_ok=True)
+    mgn = {"type": "mgn_physicsnemo", "params": {"hidden": 128, "blocks": 15, "aggregation": "sum"}}
+    (d / "m0.json").write_text(json.dumps({"model": mgn, "data": {"batch_graphs": 4}}))
+    (d / "m1.json").write_text(json.dumps({"extends": "m0.json", "run_name": "m1"}))
+    for child, want in (
+            ({"type": "transolver", "params": {"slices": 16}}, {"type": "transolver", "params": {"slices": 16}}),
+            ({"type": "transolver"}, {"type": "transolver"}),
+            ({"type": "mgn_physicsnemo", "params": {"blocks": 9}}, dict(mgn, params=dict(mgn["params"], blocks=9))),
+            ({"params": {"blocks": 9}}, dict(mgn, params=dict(mgn["params"], blocks=9)))):
+        (d / "m2.json").write_text(json.dumps({"extends": "m1.json", "model": child}))     # through two levels
+        raw = read_json(d / "m2.json")
+        assert raw["model"] == want and raw["data"] == {"batch_graphs": 4}, raw
+    from eurelaps_gnn.registry import MODELS
+    cfg, _, _ = load(TrainConfig, ROOT / "configs/train/exp_no_transolver_fast.json", ["model.params.slices=64"])
+    p = MODELS.params(cfg.model)[1]
+    assert cfg.model["type"] == "transolver" and p.slices == 64 and p.hidden == 128
+    base, _, _ = load(TrainConfig, ROOT / "configs/train/exp1_luna16.json")
+    assert (cfg.loss, cfg.optim, cfg.data.split, cfg.data.exclude, cfg.data.lungs, cfg.data.augment, cfg.features) == (
+        base.loss, base.optim, base.data.split, base.data.exclude, base.data.lungs, base.data.augment, base.features)
+
+
 def test_unknown_keys():
     _raises(lambda: build(TrainConfig, {"data": {"sorce": "online"}}, ""), "unknown key(s) in 'data'")
     _raises(lambda: build(TrainConfig, {"data": {"source": "x"}}, ""), "online | cache | loads")
     _raises(lambda: build(SamplingConfig, {"turn": {"inflated": 0.5}}, "s"), "sum 1")
+    _raises(lambda: build(TrainConfig, {"data": {"source": "online", "cache": {"freeze": True}}}, ""), "only with")
+    _raises(lambda: build(TrainConfig, {"data": {"source": "cache", "cache": {"frames_from": "f", "until": 1.0}}}, ""),
+            "decides the runs")
+    _raises(lambda: build(EvaluateConfig, {"frames": "f.json"}, ""), "against split")
     t = build(TrainConfig, {"_c": 1, "data": {"_c": 2, "split": {"val_fraction": 0.2}}}, "")
     assert t.data.split.val_fraction == 0.2 and t.data.sampler.recent_fraction == 0.7
 

@@ -112,7 +112,7 @@ Every stage writes its folder with `config_used_<stage>.json`, `versions.json` a
 a `run_name` already used is refused unless `--resume`:
 
 ```
-runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv  data_seen.jsonl
+runs/<run_name>/  config_used_train.json  versions.json  split.json  frames.json  metrics.csv  data_seen.jsonl
                   logs/{train.log, generator_*.log}  checkpoints/{last,best}.pt
                   eval/ (scripts/eval_frames.py; eval/<name>/ main_evaluate.py)  export/ (scripts/export_model.py)
 ```
@@ -129,6 +129,7 @@ runs/<run_name>/  config_used_train.json  versions.json  split.json  metrics.csv
 | `train/exp3_phys.json` | physics only: loads drawn on the fly, no FEM for training (`data.source: "loads"`) |
 | `train/exp_mirror.json` | left ↔ right mirror ablation |
 | `train/exp1_luna16.json`, `train/exp2_luna16.json` | experiments 1 and 2 on the IDC + LUNA16 lungs (`train/base_luna16.json`) |
+| `train/exp_no_transolver_fast.json` | neural operators (`NEURAL_OPERATORS_PLAN.md`): Transolver in exp1_luna16's place, on exactly its runs and validation frames |
 
 All extend `train/base.json`: FEM runs from the cache `gen_v1`, 500 steps x 16 graphs x 100 epochs (~8 h on the
 server's A100 MIG), validation every 5 epochs. The learning curve on the patients (GNN_PLAN.md 12.3) is
@@ -150,6 +151,14 @@ validation patients exactly (`data.split.val_from`: its `split.json`): every LUN
 `val.json` compares the runs with and without LUNA16 on the same frames. Its learning curve goes on with
 `--config configs/train/exp1_luna16.json --set data.split.train_patients=$k run_name=exp1_luna16_lc$k`.
 
+**Same data for every architecture**: the cache may grow between two trainings, so a comparison fixes the frame set.
+`frames.json` in a run folder lists its runs (generation, lung, seed, frames, completion time; no FEM array) and
+`data.cache.frames_from` trains another model on it. For a training from before this file:
+
+```bash
+python scripts/freeze_frames.py <runs>/exp1_luna16 --out <GNN>/frames/exp1_luna16.json   # says if the cache grew since
+```
+
 ## Adding a model or a loss
 
 One file with a registered class (`@MODELS.register("name")` with a `Params` dataclass and `core`, or
@@ -158,6 +167,9 @@ config with `"type": "name"`. A loss balancer the same way (`@BALANCERS.register
 `losses/balance.py`, used as `"loss": {"balance": {"type": "name"}}`); an optimiser needs no code
 (`"optim": {"type": "module:Class", "params": {...}}`). The contract tests (`tests/test_models.py`, `tests/test_losses.py`) loop over the
 registries: a new component is tested without new test code. `"type": "module:Class"` works without registering.
+A model on coordinates takes them from the batch in mm (`batch.geometry("pos", "vol", "origin", "box")`, relative to
+the hilum), not from the normalised channels of `x`; one that wants dense (B, N, C) tensors goes through
+`models/ragged.per_graph`.
 
 ## Tests
 

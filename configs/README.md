@@ -2,7 +2,7 @@
 
 JSON files read into dataclasses (`eurelaps_gnn/config.py`, and each component's `Params`). Unknown keys are
 errors; keys starting with `_` are comments; `"extends": "base.json"` merges a parent (the child wins, lists are
-replaced); `--set a.b=1 loss.terms.1.weight=0.3` overrides (JSON values, list items by index); relative paths are
+replaced; a `model` of another `type` replaces the parent's whole, params included); `--set a.b=1 loss.terms.1.weight=0.3` overrides (JSON values, list items by index); relative paths are
 relative to the file. Each run writes `config_used_<stage>.json`.
 
 ## generate.json (GenerateConfig): what a run is
@@ -46,6 +46,8 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.cache.dir`, `data.cache.generation` | cache, gen_v1 | the cache generation folder |
 | `data.cache.until` | null | source `cache`: only runs finished before this unix time (reproducible) |
 | `data.cache.max_runs_per_lung` | null | ... or only the first k runs of each lung |
+| `data.cache.freeze` | false | source `cache`: the runs eligible at the start are the training's to its end, saved in `<run>/frames.json` (false: the runs finished meanwhile enter at each epoch). The validation frames are fixed and saved in it either way; a resume and `against: "split"` evaluations use the file |
+| `data.cache.frames_from` | null | a `frames.json` (a frozen run's, or made by `scripts/freeze_frames.py` from a training that did not freeze): exactly its training runs and validation frames, to compare architectures on the same data. An error if the cache is another generation, a run of it is gone or was solved again, or the validation lungs are not this split's. Not with `until` / `max_runs_per_lung` |
 | `data.generate.config` | ../generate.json | the generation law |
 | `data.generate.workers` | 2 | worker processes |
 | `data.generate.device` | null | `solver.device` of the workers (null: the FEM's standard) |
@@ -84,6 +86,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `mgn_physicsnemo` | hidden 128, blocks 15, mlp_layers 2, aggregation sum, activation silu, checkpoint_segments 0 (> 0: gradient checkpointing of the processor in that many segments, a divisor of blocks: less GPU memory for the 3.5 mm graphs, more time) |
 | `mgn_torch` | hidden 128, blocks 15, mlp_layers 2, activation silu, aggregation sum \| mean |
 | `bistride_mgn_physicsnemo` | not available yet |
+| `transolver` | PhysicsNeMo's Transolver (attention between learned groups of nodes: every node sees the whole lung; no edges). hidden 128, blocks 6, heads 4 (a divisor of hidden), slices 32, mlp_ratio 4, activation gelu, dropout 0, coord_scale_mm 100 (the coordinates relative to the hilum, one scale for every lung), checkpoint_ratio 0 (share of the blocks with activation checkpointing: less GPU memory, more time). Starting values, not tuned |
 
 ### Losses (`loss.terms[].type`) and metrics (`validate.metrics`)
 
@@ -144,6 +147,7 @@ impossible to point one at them.
 | `batch_graphs`, `loader_workers` | 16, 4 | |
 | `allow_training_patients` | false | a test lung of a run's training patient (its split.json) is an error |
 | `seed` | 0 | the `max_frames` subset |
+| `frames` | null | against split val: a `frames.json` whose validation frames every run is evaluated on (null: each run's own), e.g. the existing MeshGraphNets on an operator's frames |
 
 ## datasets/*.json (DatasetConfig)
 

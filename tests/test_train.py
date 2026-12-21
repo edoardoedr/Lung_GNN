@@ -111,6 +111,97 @@ def _best_on_validated_epochs():
     assert st["epoch"] == want and abs(st["best"] - val[want]) < 1e-9, (st["epoch"], st["best"], val)
 
 
+def test_frozen_frame_set():
+    """data.cache.freeze: the runs at the start are the training's to its end (frames.json), a resume and the
+    evaluation of its split use them while the cache grows; frames_from: another training on exactly those; another
+    generation, a run solved again, or other validation lungs are refused; scripts/freeze_frames.py recovers the set
+    of a training that did not freeze it."""
+    import importlib.util
+    from eurelaps_gnn.data import build_data, manifest
+    from eurelaps_gnn.data.cache import Cache
+    from eurelaps_gnn.evaluation.split import split_frames
+    cache, lungs = helpers.cache_with_runs()
+    root = TMP / "cache_freeze"
+    shutil.rmtree(root, ignore_errors=True)
+    shutil.copytree(helpers.CACHE / helpers.GEN_NAME, root / helpers.GEN_NAME)
+    where = dict(dir=str(root), generation=helpers.GEN_NAME)
+
+    def solved(lung, seed, like=0):                            # another finished run, as a generator writes it
+        c = Cache(root, helpers.GEN_NAME, check_versions=False)
+        e = next(e for e in c.runs(lung) if e.seed == like)
+        with open(c.dir / "index" / "later.jsonl", "a") as f:
+            f.write(json.dumps(dict(lung_id=lung, seed=seed, status="ok", n_frames=e.n_frames, time=e.time + 1e6,
+                                    path="runs/%s/%06d.npz" % (lung, seed), params=e.params)) + "\n")
+        shutil.copy(e.path, c.run_path(lung, seed))
+
+    old = _cfg("smoke_unfrozen", cache=dict(where))            # as every training so far
+    training.run(old, old.run_dir)
+    m0 = manifest.read(old.run_dir / "frames.json")
+    assert m0["train"] is None and len(m0["val"]) == 1
+    cfg = _cfg("smoke_frozen", cache=dict(where, freeze=True))
+    training.run(cfg, cfg.run_dir)
+    m = manifest.read(cfg.run_dir / "frames.json")
+    (tl, truns), (vl, vruns) = *m["train"].items(), *m["val"].items()
+    assert len(truns) == helpers.N_RUNS and [r[0] for r in sorted(vruns)] == [0, 1] and m["signature"]["val"]
+    assert m["generation"] == helpers.GEN_NAME and m["val"] == m0["val"]
+
+    # recovered from the unfrozen run before and after the cache grows: the same runs
+    spec = importlib.util.spec_from_file_location("freeze_frames", helpers.ROOT / "scripts" / "freeze_frames.py")
+    fz = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fz)
+    (old.run_dir / "frames.json").unlink()                     # a run from before frames.json
+    before = split_frames(old, old.run_dir, "val")[3]
+    solved(tl, 77)
+    solved(vl, 78)
+    out = TMP / "frames" / "recovered.json"
+    shutil.rmtree(out.parent, ignore_errors=True)
+    assert fz.main([str(old.run_dir), "--out", str(out)]) == 0
+    r = manifest.read(out)
+    assert (r["train"], r["val"], r["signature"]) == (m["train"], m["val"], m["signature"])
+    try:
+        fz.main([str(old.run_dir), "--out", str(out)])
+        raise AssertionError("an existing frame set was overwritten")
+    except SystemExit:
+        pass
+
+    # the resume and the offline evaluation keep the set
+    cfg.optim.epochs = 3
+    training.run(cfg, cfg.run_dir, resume=True)
+    assert manifest.read(cfg.run_dir / "frames.json") == m
+    rows = _rows(cfg)
+    assert [x["cache_runs"] for x in rows] == [str(helpers.N_RUNS)] * 3 and {x["new_runs"] for x in rows} == {"0"}
+    seeds = lambda its: {int(i[1].rsplit("/", 1)[1][:-4]) for i in its}
+    assert seeds(split_frames(cfg, cfg.run_dir, "train")[3]) == set(range(helpers.N_RUNS))
+    assert 77 in seeds(split_frames(old, old.run_dir, "train")[3])         # not frozen: the cache as it is now
+    items = split_frames(cfg, cfg.run_dir, "val")[3]
+    assert items == before == split_frames(old, old.run_dir, "val", frames=out)[3]
+    assert manifest.signature(items) == m["signature"]["val"] and manifest.generation_of(items) == helpers.GEN_NAME
+
+    # another training on that set
+    new = _cfg("smoke_from", cache=dict(where, frames_from=str(out)))
+    data = build_data(new, new.run_dir)
+    assert seeds(data.train_sampler) <= set(range(helpers.N_RUNS)) and data.set_epoch(1) == 0
+    assert data.val_loader.sampler.items == items
+    assert manifest.read(new.run_dir / "frames.json")["signature"] == m["signature"]
+
+    def refused(text, **kw):
+        bad = TMP / "frames" / "bad.json"
+        bad.write_text(json.dumps(dict(m, **kw)))
+        c = _cfg("smoke_bad", cache=dict(where, frames_from=str(bad)))
+        try:
+            build_data(c, c.run_dir)
+        except ValueError as e:
+            assert text in str(e), e
+            return
+        raise AssertionError("accepted: %s" % text)
+    refused("generation gen_x", generation="gen_x")
+    refused("solved again", train={tl: [[s, n, t + 1.0] for s, n, t in truns]})
+    refused("validation lungs", val={tl: vruns})
+    refused("not frozen", train=None)
+    return "train %d runs [%s], val %d frames [%s]" % (len(truns), m["signature"]["train"], len(items),
+                                                       m["signature"]["val"])
+
+
 def _eval_frames(cfg):
     """scripts/eval_frames.py on the run: a row per validation frame; its mean error is the training's."""
     import importlib.util

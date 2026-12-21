@@ -1,0 +1,9 @@
+{
+  "_comment": "Neural operators, stage 1 (NEURAL_OPERATORS_PLAN.md 5): Transolver with exp1_luna16's data loss, lungs, exclusions, mirror, budget and validation patients, on exactly the runs exp1_luna16 trained on and its validation frames (data.cache.frames_from: made once by scripts/freeze_frames.py, RUNBOOK.md). The model's values are starting ones, not tuned. Keys: configs/README.md",
+  "extends": "exp1_luna16.json",
+  "run_name": "exp_no_transolver_fast",
+  "data": {
+    "cache": {"frames_from": "/home/jovyan/Dataset_Lungs/GNN/frames/exp1_luna16.json"}
+  },
+  "model": {"type": "transolver", "params": {"hidden": 128, "blocks": 6, "heads": 4, "slices": 32}}
+}

@@ -1,7 +1,8 @@
 """Configuration: JSON files read into dataclasses, with the conventions of eurelaps_lung.
 
     - unknown keys are errors; keys starting with "_" are comments;
-    - "extends": "base.json" (relative to the file): deep merge, the child wins, lists are replaced;
+    - "extends": "base.json" (relative to the file): deep merge, the child wins, lists are replaced; a "model" of
+      another type replaces the parent's (its params belong to the other architecture);
     - overrides "section.key=value" (value parsed as JSON, else a string; list items by index:
       loss.terms.1.weight=0.3);
     - paths relative to the JSON file that names them (resolved by the stage that uses them: `Config.path`).
@@ -31,6 +32,14 @@ def merge(base, child):
     return out
 
 
+def extend(parent, child):
+    """merge for "extends": as merge, but a top-level "model" whose type changes is taken whole from the child."""
+    a, b = parent.get("model"), child.get("model")
+    if isinstance(a, dict) and isinstance(b, dict) and "type" in b and b["type"] != a.get("type"):
+        parent = {k: v for k, v in parent.items() if k != "model"}
+    return merge(parent, child)
+
+
 def read_json(path, _seen=()):
     """A JSON config with its "extends" chain resolved (the key is removed)."""
     path = Path(path).resolve()
@@ -42,7 +51,7 @@ def read_json(path, _seen=()):
     parent = raw.pop("extends", None)
     if parent is None:
         return raw
-    return merge(read_json(path.parent / parent, _seen + (path,)), raw)
+    return extend(read_json(path.parent / parent, _seen + (path,)), raw)
 
 
 def _parse_value(text):
@@ -247,6 +256,18 @@ class CacheConfig:
     generation: str = "gen_v1"
     until: float | None = None          # source "cache": only the runs finished before this time (unix s)
     max_runs_per_lung: int | None = None  # ... or only the first k runs of each lung
+    freeze: bool = False                # source "cache": the runs eligible at the start are the training's to its end
+                                        # (<run>/frames.json; false: the runs finished meanwhile enter at each epoch)
+    frames_from: str | None = None      # a frames.json (a frozen run's, or scripts/freeze_frames.py's): exactly its
+                                        # training runs and validation frames (implies freeze)
+
+    def __post_init__(self):
+        if self.frames_from is not None and (self.until is not None or self.max_runs_per_lung is not None):
+            raise ValueError("cache.frames_from: the file decides the runs (no until / max_runs_per_lung)")
+
+    @property
+    def frozen(self):
+        return self.freeze or self.frames_from is not None
 
 
 @dataclass
@@ -304,6 +325,8 @@ class DataConfig:
     def __post_init__(self):
         if self.source not in ("online", "cache", "loads"):
             raise ValueError("data.source: online | cache | loads")
+        if self.cache.frozen and self.source != "cache":
+            raise ValueError("data.cache.freeze / frames_from: only with data.source \"cache\"")
 
 
 @dataclass
@@ -415,6 +438,8 @@ class EvaluateConfig:
     loader_workers: int = 4
     allow_training_patients: bool = False          # a test lung of a run's training patient is an error
     seed: int = 0                                  # the max_frames subset
+    frames: str | None = None                      # against split val: every run on the validation frames of this
+                                                   # frames.json (null: each run's own)
     base_dir: Path = field(default=None, init=False, compare=False)
 
     def path(self, p):
@@ -427,6 +452,10 @@ class EvaluateConfig:
             raise ValueError("split: val | train")
         if self.checkpoint not in ("best", "last"):
             raise ValueError("checkpoint: best | last")
+        if self.frames is not None and (self.against, self.split) != ("split", "val"):
+            raise ValueError("frames: only against split, split val")
+        if self.cache.frozen:
+            raise ValueError("cache.freeze / frames_from: of a training (here: frames)")
         if not self.name or "/" in self.name:
             raise ValueError("name: a plain folder name")
         if isinstance(self.groups, dict):

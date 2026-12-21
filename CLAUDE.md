@@ -7,6 +7,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | [README.md](README.md) | principle, install, stages, experiments, how to add a model / loss |
 | [configs/README.md](configs/README.md) | every config key with meaning and default |
 | [NEXT.md](NEXT.md) | status, open decisions, to-do |
+| [NEURAL_OPERATORS_PLAN.md](NEURAL_OPERATORS_PLAN.md) | the plan of the neural operators (phases A-E, stages 0-4); what is done: NEXT.md phase 3 |
 | [RUNBOOK.md](RUNBOOK.md) | the server commands to run next, in order, ready to copy (keep it current) |
 | [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated); the final table at the top |
 | [results/PER_PATIENT.md](results/PER_PATIENT.md) | every patient's values per run (generated from `results/csv/`) |
@@ -66,6 +67,7 @@ python scripts/train_status.py RUNS_DIR [--watch S]                          # e
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}.json [--set k=v ...]   # runs vs FEM / vs the real lungs
 python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]       # every run on its own split
+python scripts/freeze_frames.py RUN_DIR --out FILE.json                      # the frame set of a training that did not freeze it (data.cache.frames_from)
 python scripts/collect_results.py --eval EVAL_DIR --runs RUNS_DIR --names N [N ...] --out FILE.csv   # every result in one CSV (for RESULTS.md)
 python3 scripts/results_tables.py                                   # results/csv/* -> PER_PATIENT.md + the final table of RESULTS.md (Mac, plain Python)
 python scripts/export_model.py RUN_DIR [--check-lung LUNG_DIR]               # model file: plain torch + training ranges
@@ -92,8 +94,8 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `versions.py`, `runner.py` | versions (eurelaps_lung + git + rules hash, torch, physicsnemo); run folder, logs, config_used |
 | `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side); `surfaces.py`: kind `surfaces` (public CTs: lobes merged into the lung, a config per side from the new-patient template) |
 | `generate/` | `sampling.py` (Sobol per lung → `Draw` → `--set` overrides), `worker.py` (`LungSolver` reused per lung, `next_task`, `worker_loop`, a subprocess), `pool.py` (`GeneratorPool`: processes, stop file) |
-| `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `dataset.py` (`GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
-| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py` (PhysicsNeMo, lazy) |
+| `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `manifest.py` (frame sets, `frames.json`), `dataset.py` (`sample_item`, `GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
+| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py` and `transolver.py` (PhysicsNeMo, lazy), `ragged.py` (dense models on graphs of different sizes) |
 | `losses/` | `data_mse`, `physics_residual`, `admissibility`; `CompositeLoss` (weights with schedules, optional balancer); `balance.py` (`BALANCERS`: `relobralo`, `softadapt`) |
 | `metrics/` | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (per graph) |
 | `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
@@ -146,6 +148,16 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   persistent DataLoader workers never hold a stale list; each has its own `StaticStore` and an LRU of open runs; the
   mirror is decided in the sampler (deterministic per epoch). The training refreshes the cache at each epoch
   (`set_epoch`); the validation frames are fixed at its start (`validation_items`: seeds 0..val_runs-1).
+- **Frame sets** (`data/manifest.py`, 2026-12-21): every training writes `<run>/frames.json`: its validation runs and,
+  with `data.cache.freeze` / `frames_from`, its training runs, as (seed, frames, completion time) per lung of one
+  generation (the time: a run solved again is another run). Resume and `evaluation/split.py` read it; runs without
+  it fall back to the cache as it is now. Not frozen stays the default: exp1_fraction starts while its cache grows.
+  `signature` leaves the generation out so that the hashes in RESULTS.md stay valid; compare it with
+  `generation_of`.
+- **Physical geometry in the batch**: `pos` (mm, relative to the hilum), `vol`, `origin`, `box`, for the models on
+  coordinates; None in a Batch made by hand (`batch.geometry` raises). Transolver has no padding mask: one call per
+  graph size (`models/ragged.py`), never padded. On the Mac `tests/test_models.py` runs its wrapper on a stand-in:
+  a pass there says nothing about PhysicsNeMo.
 - **Batch.graphs** holds `GraphInfo` (key, load, q per triangle, body force), not the static arrays: losses and
   metrics take the lung from the main process's `StaticStore` (`store[key]`, `store.residual(...)`,
   `store.jacobi(...)`, cached).

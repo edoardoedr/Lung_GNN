@@ -179,6 +179,15 @@ def test_evaluate_split():
     assert ids == split["val"] and s["frames"] == len(items) > 0 and s["split_lungs"] == len(ids), s
     assert not s["training_lungs_evaluated"] and "-" not in s["groups"], s["groups"]     # no groups: per dataset
     assert (run_dir / "eval/val_fixture/frames.csv").is_file() and (TMP / "eval/val_fixture/comparison.csv").is_file()
+    assert s["frames_generation"] == helpers.GEN_NAME
+    from eurelaps_gnn.data import manifest                      # the run on another run's (here fewer) frames
+    m = manifest.read(run_dir / "frames.json")
+    f = TMP / "frames_one.json"
+    f.write_text(json.dumps(dict(m, val={l: r[:1] for l, r in m["val"].items()})))
+    cfg.frames, cfg.name = str(f), "val_frames_fixture"
+    one = run(cfg)[run_dir.name]
+    assert one["frames"] == helpers.GEN["frames"] and one["frames_signature"] != s["frames_signature"], one
+    cfg.frames = None
     cfg.split, cfg.name, cfg.max_frames = "train", "train_fixture", 5
     t = run(cfg)[run_dir.name]
     assert t["frames"] == 5 and t["frames_signature"] != s["frames_signature"], t

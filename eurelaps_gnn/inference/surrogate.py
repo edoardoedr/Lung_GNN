@@ -9,8 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ..data import features
-from ..data.dataset import collate
+from ..data.dataset import collate, sample_item
 from ..data.static import require_supported, static_from_arrays, tet_scale_of
 from ..models.base import load_model
 
@@ -95,11 +94,7 @@ class Surrogate:
         t0 = time.time()
         with torch.no_grad():
             for i in range(0, len(loads), self.batch):
-                items = []
-                for load in loads[i:i + self.batch]:
-                    x, e, g, info = features.build(static, load, self.spec)
-                    items.append(dict(x=x, edge_attr=e, edge_index=static.edge_index, globals=g, info=info, y=None,
-                                      node_type=static.node_type, n=static.n_nodes))
+                items = [sample_item(static, load, self.spec) for load in loads[i:i + self.batch]]
                 b = collate(items, self.spec.id).to(self.device, torch.float32)
                 U = self.model(b)
                 out += [u.detach().cpu().double().numpy() for u in b.split(U)]

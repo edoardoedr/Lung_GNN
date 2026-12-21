@@ -135,6 +135,8 @@ def run(cfg, run_dir, resume=False):
             if val_loss is not None:
                 val_loss.set_epoch(epoch)
             model.train()
+            if device.type == "cuda":
+                torch.cuda.reset_peak_memory_stats(device)
             sums, n = {}, 0
             for batch in data.train_loader:
                 batch = batch.to(device, dtype)
@@ -156,8 +158,12 @@ def run(cfg, run_dir, resume=False):
             sched.step()
             row = dict(epoch=epoch, time_s=round(time.time() - t0, 2), lr=opt.param_groups[0]["lr"], new_runs=new_runs)
             row.update({"train/%s" % k: v / max(n, 1) for k, v in sums.items()})
+            row["step_s"] = round((time.time() - t0) / max(n, 1), 4)          # the training steps only, data included
+            if device.type == "cuda":
+                row.update(gpu_peak_gb=round(torch.cuda.max_memory_allocated(device) / 2 ** 30, 2),
+                           gpu_reserved_gb=round(torch.cuda.max_memory_reserved(device) / 2 ** 30, 2))
             if data.cache is not None:
-                c = data.cache.counts()
+                c = data.counts()
                 row.update(cache_runs=sum(v["ok"] + v["failed"] for v in c.values()),
                            cache_frames=sum(v["frames"] for v in c.values()))
                 with open(run_dir / "data_seen.jsonl", "a") as f:
