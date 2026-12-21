@@ -5,8 +5,9 @@
     admissibility      penalty on J < phi + margin (the FEM rejects J <= phi; J^(-2/3) is NaN at J <= 0)
 
 A graph with an inverted tet (J <= J_INVERTED) has no residual (the material is not defined there, and its NaN
-would poison the gradient of the whole batch): physics_residual skips it and counts it (`skipped_graphs`);
-the admissibility term, finite for any field (det F only), is what brings such fields back.
+would poison the gradient of the whole batch): physics_residual skips it and counts it (`skipped_graphs`, and
+`skipped_fraction` of the batch's graphs); the admissibility term, finite for any field (det F only), is what
+brings such fields back: without it those graphs get no physics gradient at all.
 """
 
 from dataclasses import dataclass
@@ -62,10 +63,11 @@ class PhysicsResidual(_PerGraph):
             losses.append((r ** 2).sum(dim=1).mean() / self.params.scale_mm ** 2)
             with torch.no_grad():
                 r_mm.append(float(r.norm(dim=1).mean()))
+        frac = skipped / max(len(batch.graphs), 1)
         if not losses:                                          # every graph inverted: no physics gradient
-            return U.sum() * 0.0, dict(residual_mm=float("nan"), skipped_graphs=skipped)
+            return U.sum() * 0.0, dict(residual_mm=float("nan"), skipped_graphs=skipped, skipped_fraction=frac)
         loss = torch.stack(losses).mean().to(U.dtype)
-        return loss, dict(residual_mm=sum(r_mm) / len(r_mm), skipped_graphs=skipped)
+        return loss, dict(residual_mm=sum(r_mm) / len(r_mm), skipped_graphs=skipped, skipped_fraction=frac)
 
 
 @LOSSES.register("admissibility")

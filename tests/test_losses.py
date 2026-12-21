@@ -4,6 +4,7 @@ tolerance (Jacobi-scaled, in mm), also in float32 (M4), and large for a perturbe
 term is zero on the FEM's U; the composite loss and its schedules; the loss balancers (synthetic values: their
 rules, state round trip, the steps they skip) and the composite with a balancer."""
 
+import numpy as np
 import torch
 
 import helpers
@@ -45,7 +46,7 @@ def test_every_loss_on_fem_frames():
                 assert term(U2, bb)[1]["residual_mm"] > 100 * r
                 U3 = (bb.y + 20.0 * torch.randn_like(bb.y)).masked_fill(bb.clamped[:, None], 0.0)  # inverted tets
                 v3, l3 = term(U3.requires_grad_(True), bb)
-                assert l3["skipped_graphs"] == 2 and float(v3) == 0.0
+                assert l3["skipped_graphs"] == 2 and l3["skipped_fraction"] == 1.0 and float(v3) == 0.0
                 v3.backward()
                 assert torch.isfinite(U3.grad).all()
                 out.append("residual %s %.1e mm" % (str(dt)[6:], r))
@@ -70,6 +71,11 @@ def test_every_metric():
             U[b.surface] += torch.tensor([0.0, 0.0, 1.0], dtype=torch.float64)    # surface 1 mm up
             d = m(U, b.to("cpu", torch.float64))["assd"]
             assert all(0.0 < v <= 1.0 + 1e-9 for v in d), d     # <= the point shift: shape distance only
+        if name == "physics_residual":
+            assert vals["undefined"] == [0.0] * b.num_graphs
+            U = (b.y.double() + 20.0 * torch.randn_like(b.y.double())).masked_fill(b.clamped[:, None], 0.0)
+            v = m(U, b.to("cpu", torch.float64))                # inverted tets: no residual, counted
+            assert vals["mean_mm"] and all(np.isnan(v["mean_mm"])) and v["undefined"] == [1.0] * b.num_graphs
     return ", ".join(METRICS.names())
 
 
@@ -181,6 +187,25 @@ def _accelerator():
     return None
 
 
+def test_store_bounds():
+    """StaticStore static_cache / residual_cache: the last N lungs and residuals kept (LRU); an evicted one
+    comes back equal."""
+    b, direct = _setup()
+    lungs = direct.folders
+    store = StaticStore(lungs, static_cache=2, residual_cache=1)
+    keys = [(k, m) for k in lungs for m in (False, True)]
+    first = store.get(*keys[0]).pos.clone()
+    for k in keys:
+        store.get(*k)
+    assert len(store._static) == 2 and keys[0] not in store._static
+    assert torch.equal(store.get(*keys[0]).pos, first)
+    for k in keys[:2]:
+        store.residual(k)
+        store.jacobi(k, 0.3)
+    assert len(store._residual) == 1 and len(store._jacobi) == 1
+    return "%d lungs x mirror through 2 static / 1 residual slots" % len(lungs)
+
+
 def test_residual_device_cache():
     """Residuals built in RAM and copied to the device (StaticStore device_residuals, LRU) = built on the device."""
     dev = _accelerator()
@@ -204,6 +229,7 @@ def test_residual_device_cache():
     r = next(iter(lru._on_device.values()))
     assert r.wall.c.device.type == dev and r.fem.device.type == dev
     assert next(iter(lru._residual.values())).wall.c.device.type == "cpu"
+    assert len(lru._jacobi_device) == 1 and len(lru._jacobi) == 0       # the device's scalings: bounded as well
     return "%s: loss %.6g = %.6g, residual %.3g mm" % (dev, vals[0][0], vals[1][0], vals[1][2])
 
 

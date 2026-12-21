@@ -66,6 +66,8 @@ def _tilt_x(v, deg):
 
 
 def _pick(weights, u):
+    """The key of `weights` whose cumulative share holds u: the keys' order decides the draws (the cache
+    compares it, data/cache.py)."""
     keys = list(weights)
     acc = np.cumsum([weights[k] for k in keys])
     return keys[int(np.searchsorted(acc, u * acc[-1], side="right").clip(0, len(keys) - 1))]

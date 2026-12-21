@@ -2,6 +2,7 @@
 data/splits.py (by patient); data/samplers.py (balance, recency, descriptors). No FEM: synthetic runs."""
 
 import json
+import os
 import multiprocessing as mp
 import shutil
 
@@ -19,9 +20,16 @@ GEN = dict(frames=2, max_solve_s=10, seed=0)
 
 
 def _fake_lung(root, lung_id, h="h1"):
+    """A prepared lung: lung.json and a setup's problem.npz (contents h), the report with their hashes."""
+    from eurelaps_gnn.versions import file_hash
     d = root / lung_id
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "prepare_report.json").write_text(json.dumps(dict(hashes=dict(lung_json=h, problem=h), nodes=4)))
+    setup = d / "setup"
+    setup.mkdir(parents=True, exist_ok=True)
+    (d / "lung.json").write_text(json.dumps(dict(lung=h)))
+    (setup / "problem.npz").write_text(h)
+    (d / "prepare_report.json").write_text(json.dumps(dict(
+        hashes=dict(lung_json=file_hash(d / "lung.json"), problem=file_hash(setup / "problem.npz")),
+        nodes=4, setup_dir=str(setup))))
     return d
 
 
@@ -102,6 +110,120 @@ def test_reuse_rules():
             raise AssertionError("no error")
         except GenerationMismatch as e:
             assert text in str(e), e
+
+
+def _refused(make, text):
+    try:
+        make()
+        raise AssertionError("no error")
+    except GenerationMismatch as e:
+        assert text in str(e), e
+
+
+def test_files_changed_after_prepare():
+    """The hashes are the files', not the prepare report's: lung.json or problem.npz edited after prepare is
+    refused (static.npz stale), also for a lung already in the generation; unchanged files are not read again."""
+    import os
+    root = _fresh("files")
+    lung = _fake_lung(root / "lungs", "L1")
+    Cache(root / "cache", "g", GEN, {"L1": lung})
+    entry = json.loads((root / "cache" / "g" / "lungs.json").read_text())["L1"]
+    assert set(entry["stat"]) == {"lung_json", "problem"}
+    Cache(root / "cache", "g", GEN, {"L1": lung})                      # unchanged: accepted
+    (lung / "lung.json").write_text(json.dumps(dict(lung="edited")))
+    _refused(lambda: Cache(root / "cache", "g", GEN, {"L1": lung}), "changed after prepare")
+    _refused(lambda: Cache(root / "cache", "g2", GEN, {"L1": lung}), "changed after prepare")   # a new lung too
+    lung = _fake_lung(root / "lungs", "L1")                            # back as prepared
+    problem = lung / "setup" / "problem.npz"
+    problem.write_text("h2")                                           # same size, new content
+    _refused(lambda: Cache(root / "cache", "g", GEN, {"L1": lung}), "changed after prepare")
+    _fake_lung(root / "lungs", "L1", "h2")                             # prepared again from the new setup
+    _refused(lambda: Cache(root / "cache", "g", GEN, {"L1": lung}), "since it entered")
+    # a known stat is trusted: same size and mtime, the file is not read (its hash would differ)
+    lung = _fake_lung(root / "lungs", "L1")
+    Cache(root / "cache", "g", GEN, {"L1": lung})
+    st = problem.stat()
+    problem.write_text("hX")
+    os.utime(problem, ns=(st.st_atime_ns, st.st_mtime_ns))
+    Cache(root / "cache", "g", GEN, {"L1": lung})
+
+
+def test_sampling_order():
+    """Two weight tables equal as dicts but ordered differently draw differently: refused; other keys reordered
+    and comments do not count."""
+    from eurelaps_gnn.config import GenerateConfig, build
+    from eurelaps_gnn.generate import sampling
+    root = _fresh("order")
+    a = dict(GEN, sampling=dict(collapse={"supine": 0.5, "lateral_up": 0.3, "cone": 0.2}, nu=0.3))
+    b = dict(GEN, sampling=dict(collapse={"lateral_up": 0.3, "supine": 0.5, "cone": 0.2}, nu=0.3))
+    draws = [[sampling.draw(build(GenerateConfig, g, "generate").sampling, 0, "L1", "left", s).position
+              for s in range(16)] for g in (a, b)]
+    assert draws[0] != draws[1]                                         # why the order counts
+    Cache(root / "cache", "g", a)
+    _refused(lambda: Cache(root / "cache", "g", b), "order of sampling")
+    Cache(root / "cache", "g", dict(seed=0, max_solve_s=10, frames=2, _c="x",
+                                    sampling=dict(nu=0.3, collapse=dict(a["sampling"]["collapse"]))))
+
+
+def test_fem_commit_warned():
+    """Another eurelaps_lung commit (same version and rules) is a warning, not an error."""
+    import logging
+    root = _fresh("commit")
+    c = Cache(root / "cache", "g", GEN)
+    gfile = c.dir / "generation.json"
+    g = json.loads(gfile.read_text())
+    g["versions"]["eurelaps_lung_git"] = "0000000"
+    gfile.write_text(json.dumps(g))
+    seen = []
+    h = logging.Handler()
+    h.emit = lambda r: seen.append(r.getMessage())
+    logging.getLogger("eurelaps_gnn.data.cache").addHandler(h)
+    try:
+        Cache(root / "cache", "g", GEN)
+    finally:
+        logging.getLogger("eurelaps_gnn.data.cache").removeHandler(h)
+    assert any("at commit 0000000" in m for m in seen), seen
+
+
+def test_dead_claim():
+    """A seed claimed by a worker that died (the last free seed of the target): next_task gives it again and
+    claim() takes it over at once (owner gone on this host); another host's claim waits for stale_s."""
+    import random
+    import socket
+    import subprocess
+    import sys
+    import time
+    from eurelaps_gnn.generate.worker import next_task
+    root = _fresh("dead_claim")
+    c = Cache(root / "cache", "g", GEN, {"L1": _fake_lung(root / "lungs", "L1")})
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()                                                 # a worker that died (reaped)
+    claim = c.dir / "claims" / "L1" / "0"
+    claim.parent.mkdir(parents=True)
+    claim.write_text("%s %d %.0f" % (socket.gethostname(), p.pid, time.time()))
+    assert c.claimed("L1") == set()
+    assert next_task(c, ["L1"], [], 0, 1, random.Random(0), 3600) == ("L1", 0)      # was None: work left
+    assert c.claim("L1", 0, stale_s=3600)
+    c.release("L1", 0)
+    claim.write_text("otherhost %d %.0f" % (os.getpid(), time.time()))             # alive for all we know
+    assert c.claimed("L1", 3600) == {0} and next_task(c, ["L1"], [], 0, 1, random.Random(0), 3600) is None
+    assert not c.claim("L1", 0, stale_s=3600)
+    os.utime(claim, (time.time() - 7200, time.time() - 7200))
+    assert next_task(c, ["L1"], [], 0, 1, random.Random(0), 3600) == ("L1", 0) and c.claim("L1", 0, stale_s=3600)
+
+
+def test_shortfall():
+    from eurelaps_gnn.config import PoolConfig
+    from eurelaps_gnn.generate import shortfall
+    root = _fresh("shortfall")
+    lungs = {k: _fake_lung(root / "lungs", k) for k in ("L1", "L2")}
+    c = Cache(root / "cache", "g", GEN, lungs)
+    for seed in range(2):
+        c.write_run("L1", seed, _arrays(), {}, "w")
+    c.refresh()
+    pool = PoolConfig(target_runs_per_lung=2, val_runs_per_lung=3)
+    assert shortfall(c, lungs, [], pool) == {"L2": (0, 2)}
+    assert shortfall(c, lungs, ["L1"], pool) == {"L1": (2, 3), "L2": (0, 2)}
 
 
 def _writer(args):

@@ -17,7 +17,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `sampling.E_Pa` | [160, 16000] | log-uniform E [Pa] at the lung's tissue density (200 kg/m³) → s_g = ρ̄gL/E (`generate_fraction.json`: [40, 16000]) |
 | `sampling.q0` | [0.1, 1.5] | log-uniform q0 = p0/E (`generate_fraction.json`: [0.1, 3.0], calibrated on the cohort's fraction fits) |
 | `sampling.reference` | "supine" | position of the CT (a name or [x, y, z] LPS) |
-| `sampling.collapse` | {supine 0.5, lateral_up 0.3, cone 0.2} | weights of the collapse positions: supine, prone, lateral_up / lateral_down (this lung up / down), cone |
+| `sampling.collapse` | {supine 0.5, lateral_up 0.3, cone 0.2} | weights of the collapse positions: supine, prone, lateral_up / lateral_down (this lung up / down), cone. The order of the keys counts (cumulative shares: the same seed, another position); a generation refuses another order |
 | `sampling.cone_deg` | 30 | "cone": uniform on a cap of this angle around supine or lateral_up |
 | `sampling.tilt_x_deg` | [-20, 20] | "cone": head-up / down tilt (rotation about x) |
 | `sampling.turn` | {inflated 1.0} | `physics.gravity.turn` weights. `inflated`: the patient is turned with the lung inflated, then collapses (eurelaps_lung's model); `collapsing` (gravity turned during the collapse, its model before 2026-12-02) is not part of the data (2026-12-14: gen_v1 had 20 %, dropped by `scripts/rebase_generation.py`) |
@@ -65,7 +65,9 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.loader_workers` | 4 | DataLoader processes |
 | `data.curriculum` | null | source `loads`: `{"lam": {"from": 0.2, "to": 1.0, "epochs": [0, 50]}}` |
 | `data.normaliser_frames` | 2000 | frames for the normalisation statistics |
-| `data.residual_device_cache` | 256 | FEM residuals (physics loss and metrics) kept on the GPU, the last used (LRU); each is built once in RAM and copied to the GPU on use (~32 MB, mostly the wall grid: ~1900 residuals for IDC + LUNA16 mirrored would be 60 GB). null = all on the GPU |
+| `data.residual_device_cache` | 256 | FEM residuals (physics loss and metrics) kept on the GPU, the last used (LRU); each is built once in RAM and copied to the GPU on use (~32 MB, mostly the wall grid: ~1900 residuals for IDC + LUNA16 mirrored would be 60 GB). null = all on the GPU (their Jacobi scalings follow the same LRU) |
+| `data.residual_cache` | null | FEM residuals kept in RAM (LRU; null = all). ~32 MB at 10 mm, more at 3.5 mm; a rebuild ~1 s at 10 mm. A physics loss on the fraction lungs (~5300 mirrored) needs a bound |
+| `data.static_cache` | 256 | prepared lungs kept per process (LRU; the main process and every DataLoader worker its own). ~535 B per node: 0.6 MB at 10 mm, ~8 MB at 3.5 mm (mirrored: as much again); a reload ~10-20 ms at 10 mm. Unbounded, the 3.5 mm set would be ~40 GB per worker |
 | `features.version` | 1 | FeatureSpec (`data/features.py`): 1; 2 = 1 + `stiffness` on nodes and edges (log of the fraction model's per-tet factor around the node / on the edge; 0 for a fast lung): the fraction-model trainings |
 | `model` | mgn_torch | `{"type", "params"}` (below) |
 | `loss.terms` | data_mse | list of `{"type", "weight", "params"}`; weight a number or `{"schedule": "linear", "from", "to", "epochs": [a, b]}` / `{"schedule": "step", "epochs", "values"}` |
@@ -90,7 +92,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data_mse` | scale_mm 10, surface_weight 1 |
 | `physics_residual` | scaling jacobi \| none, scale_mm 10, barrier_floor 1e-3, dtype null |
 | `admissibility` | margin 0.01 |
-| metrics | `nodal_error`, `collapse_percent_error`, `surface_distance` (ASSD of the predicted vs the FEM's deformed surface, mm), `admissibility`, `physics_residual` (barrier_floor 1e-3) |
+| metrics | `nodal_error`, `collapse_percent_error`, `surface_distance` (ASSD of the predicted vs the FEM's deformed surface, mm), `admissibility`, `physics_residual` (barrier_floor 1e-3; `undefined` = the share of graphs with an inverted tet, left out of `mean_mm`) |
 
 ### Loss balancers (`loss.balance.type`)
 

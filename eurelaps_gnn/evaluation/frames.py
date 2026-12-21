@@ -104,6 +104,8 @@ def stats(rows, key="err_mean"):
             out[c + "_mean"] = float(np.mean(vals))
     if "admissibility_tets_inverted" in rows[0]:
         out["frames_with_inverted_tets"] = int(sum(r["admissibility_tets_inverted"] > 0 for r in rows))
+    if "physics_residual_mean_mm" in rows[0]:                # its mean leaves these out (no residual)
+        out["frames_without_residual"] = int(sum(not np.isfinite(r["physics_residual_mean_mm"]) for r in rows))
     return out
 
 

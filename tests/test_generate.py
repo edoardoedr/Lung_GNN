@@ -132,6 +132,23 @@ def test_pool_processes():
     return "4 runs by 2 processes, %s" % ", ".join("%s %s" % (k, v) for k, v in counts.items())
 
 
+def test_workers_failing_is_an_error():
+    """Workers that exit without reaching the target: generate.run raises Incomplete, main_generate exits 1."""
+    from eurelaps_gnn import generate
+    lungs = helpers.prepared_lungs()
+    root = TMP / "pool_fail"
+    shutil.rmtree(root, ignore_errors=True)
+    raw = dict(frames=2, max_solve_s=120, seed=3)
+    pool = PoolConfig(workers=2, target_runs_per_lung=2, threads=1, python="/usr/bin/false")
+    try:
+        generate.run(build(GenerateConfig, raw, "g"), raw, [str(lungs["test_a"])], root, "g", pool,
+                     log_dir=root / "logs")
+        raise AssertionError("no error")
+    except generate.Incomplete as e:
+        assert "2 of 2 workers" in str(e) and "below the target" in str(e) and not e.interrupted, e
+        return str(e)[:100]
+
+
 def test_exclude_from_train_config():
     """main_generate.py --exclude-from: the train config's data.exclude (and --exclude) reach the generator, which
     leaves those lungs out."""

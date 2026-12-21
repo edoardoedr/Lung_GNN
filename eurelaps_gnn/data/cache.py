@@ -3,7 +3,8 @@ worker; an index line per finished run in the worker's own jsonl; claims so that
 same (lung, seed). The training reads it while the workers fill it (data/samplers.py).
 
     <root>/<generation>/generation.json        the generation law (GenerateConfig) + FEM versions
-    <root>/<generation>/lungs.json             lung_id -> folder, hashes of lung.json and problem.npz
+    <root>/<generation>/lungs.json             lung_id -> folder, hashes of lung.json and problem.npz (+ their
+                                               size / mtime: unchanged files are not read again)
     <root>/<generation>/runs/<lung>/<seed>.npz one run
     <root>/<generation>/index/<worker>.jsonl   one line per finished run
     <root>/<generation>/claims/<lung>/<seed>   a worker is solving it
@@ -21,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config import strip_comments
-from ..versions import fem_versions
+from ..versions import fem_versions, file_hash
 
 log = logging.getLogger(__name__)
 STATUSES = ("ok", "failed", "rejected")
@@ -42,6 +43,53 @@ class GenerationMismatch(ValueError):
     pass
 
 
+ORDERED = ("collapse", "turn")       # sampling weight tables: their key order decides the draws (sampling._pick)
+
+
+def _orders(generate_raw):
+    """The key order of the sampling weight tables: two dicts equal but ordered differently draw differently."""
+    s = (generate_raw or {}).get("sampling") or {}
+    return {k: list(s[k]) for k in ORDERED if isinstance(s.get(k), dict)}
+
+
+def _same_generation(stored, given):
+    a, b = strip_comments(stored), strip_comments(given)
+    return a == b and _orders(a) == _orders(b)
+
+
+def lung_files(folder, report):
+    """The files a prepared lung was made from: its lung.json and its setup's problem.npz."""
+    files = dict(lung_json=Path(folder) / "lung.json")
+    if report.get("setup_dir"):
+        files["problem"] = Path(report["setup_dir"]) / "problem.npz"
+    return files
+
+
+def _stat(path):
+    st = path.stat()
+    return [st.st_size, st.st_mtime_ns]
+
+
+def current_hashes(folder, report, known=None):
+    """{name: hash} and {name: [size, mtime_ns]} of the lung's files as they are now (file_hash, as prepare
+    stores them); a file whose size and mtime are those of `known` (an earlier lungs.json entry) is not read
+    again (problem.npz: ~16 MB at 3.5 mm, thousands of lungs)."""
+    known = known or {}
+    hashes, stats = {}, {}
+    for name, path in lung_files(folder, report).items():
+        if not path.is_file():
+            if name in report.get("hashes", {}):
+                raise FileNotFoundError("%s: %s is gone (the lung was prepared from it)" % (folder, path))
+            continue
+        st = _stat(path)
+        if known.get("stat", {}).get(name) == st and name in known.get("hashes", {}):
+            hashes[name] = known["hashes"][name]
+        else:
+            hashes[name] = file_hash(path)
+        stats[name] = st
+    return hashes, stats
+
+
 class Cache:
     """root, generation: the folder. generate_raw: the GenerateConfig dict (required to create a generation;
     compared with the stored one otherwise). lungs: {lung_id: prepared folder} to register / check."""
@@ -52,11 +100,12 @@ class Cache:
         gfile = self.dir / "generation.json"
         if gfile.is_file():
             stored = json.loads(gfile.read_text())
-            if generate_raw is not None and strip_comments(stored["generate"]) != strip_comments(generate_raw):
+            if generate_raw is not None and not _same_generation(stored["generate"], generate_raw):
                 raise GenerationMismatch(
-                    "cache generation '%s' was made with other generation settings: use a new generation name "
-                    "(stored: %s; given: %s)" % (generation, json.dumps(stored["generate"], sort_keys=True),
-                                                 json.dumps(generate_raw, sort_keys=True)))
+                    "cache generation '%s' was made with other generation settings (the order of sampling.%s "
+                    "counts: it decides the draws): use a new generation name (stored: %s; given: %s)"
+                    % (generation, " / ".join(ORDERED), json.dumps(strip_comments(stored["generate"])),
+                       json.dumps(strip_comments(generate_raw))))
             if check_versions:
                 now = fem_versions()
                 for k in ("eurelaps_lung", "rules"):
@@ -64,6 +113,13 @@ class Cache:
                         raise GenerationMismatch("cache generation '%s': %s %s, this environment %s (a new "
                                                  "generation is needed)" % (generation, k, stored["versions"].get(k),
                                                                             now.get(k)))
+                git = stored["versions"].get("eurelaps_lung_git"), now.get("eurelaps_lung_git")
+                if git[0] != git[1]:
+                    # a warning, not an error: a commit of lung_collapse that leaves the FEM alone (docs, the
+                    # GUI, ...) would otherwise stop a generation; a FEM change bumps eurelaps_lung's version
+                    log.warning("cache generation '%s' was made with eurelaps_lung at commit %s, this environment "
+                                "has %s: if the FEM changed in between, its runs mix two FEMs (a FEM change "
+                                "should bump eurelaps_lung's version)", generation, git[0], git[1])
             self.generate_raw = stored["generate"]
         else:
             if generate_raw is None:
@@ -80,17 +136,27 @@ class Cache:
 
     # ---- lungs ----
     def register_lungs(self, lungs):
-        """Record the lungs (folder, hashes); a known lung whose lung.json or problem.npz changed is refused."""
+        """Record the lungs (folder, hashes); a lung whose lung.json or problem.npz is not the one it was
+        prepared from (static.npz stale) or not the one it entered the generation with is refused. The hashes
+        are those of the files now, not the prepare report's: an edit after prepare is caught."""
         f = self.dir / "lungs.json"
         known = json.loads(f.read_text()) if f.is_file() else {}
         changed = False
         for lung_id, folder in lungs.items():
             rep = json.loads((Path(folder) / "prepare_report.json").read_text())
-            entry = dict(folder=str(folder), hashes=rep.get("hashes", {}), nodes=rep.get("nodes"))
+            hashes, stats = current_hashes(folder, rep, known.get(lung_id))
+            for name, h in rep.get("hashes", {}).items():
+                if name in hashes and hashes[name] != h:
+                    raise GenerationMismatch("lung %s: %s changed after prepare (static.npz is stale): prepare it "
+                                             "again" % (lung_id, lung_files(folder, rep)[name]))
+            entry = dict(folder=str(folder), hashes=hashes, nodes=rep.get("nodes"), stat=stats)
             if lung_id in known:
-                if known[lung_id]["hashes"] != entry["hashes"]:
+                if {k: v for k, v in known[lung_id]["hashes"].items() if k in hashes} != hashes:
                     raise GenerationMismatch("lung %s changed since it entered cache generation '%s' (lung.json or "
                                              "problem.npz): a new generation is needed" % (lung_id, self.generation))
+                if known[lung_id].get("stat") != stats:
+                    known[lung_id]["stat"] = stats
+                    changed = True
             else:
                 known[lung_id] = entry
                 changed = True
@@ -108,8 +174,23 @@ class Cache:
     def _claim_path(self, lung_id, seed):
         return self.dir / "claims" / lung_id / str(seed)
 
+    def claim_alive(self, path, stale_s=None):
+        """A claim holds unless its owner, a process of this host, is gone (or a zombie), or it is older than
+        stale_s seconds (another host's dead worker). An unreadable claim (being written) holds."""
+        try:
+            text = path.read_text().split()
+            age = time.time() - path.stat().st_mtime
+        except FileNotFoundError:
+            return False
+        if stale_s is not None and age >= stale_s:
+            return False
+        if len(text) >= 2 and text[0] == socket.gethostname() and text[1].isdigit():
+            return _process_alive(int(text[1]))
+        return True
+
     def claim(self, lung_id, seed, stale_s=None):
-        """True if this process now owns (lung, seed); a claim older than stale_s seconds is taken over.
+        """True if this process now owns (lung, seed); a claim whose owner on this host is gone, or older than
+        stale_s seconds, is taken over (claim_alive).
         A run file without its index line (its writer killed between the two: an orphan) is removed once the
         claim is ours and a refresh still misses its line: the writer appends the line before it releases the
         claim, so with the claim in hand a missing line is a dead writer (2026-12-14: one orphan made every
@@ -134,13 +215,14 @@ class Cache:
                     path.unlink(missing_ok=True)
                 return True
             except FileExistsError:
-                if stale_s is None:
-                    return False
                 try:
-                    if time.time() - p.stat().st_mtime < stale_s:
+                    before = p.read_text()
+                    if self.claim_alive(p, stale_s):
+                        return False
+                    if p.read_text() != before:                  # another worker took it over meanwhile
                         return False
                     p.unlink()
-                    log.warning("took over a stale claim %s/%s", lung_id, seed)
+                    log.warning("took over a stale claim %s/%s (%s)", lung_id, seed, before.strip())
                 except FileNotFoundError:
                     pass
         return False
@@ -151,9 +233,13 @@ class Cache:
         except FileNotFoundError:
             pass
 
-    def claimed(self, lung_id):
+    def claimed(self, lung_id, stale_s=None):
+        """The seeds of the lung claimed by a live worker (claim_alive: a dead worker's claim is free again, so
+        next_task gives its seed and claim() takes it over)."""
         d = self.dir / "claims" / lung_id
-        return {int(x) for x in os.listdir(d)} if d.is_dir() else set()
+        if not d.is_dir():
+            return set()
+        return {int(x) for x in os.listdir(d) if x.isdigit() and self.claim_alive(d / x, stale_s)}
 
     def write_run(self, lung_id, seed, arrays, params, worker):
         """Write a run (atomic: tmp + rename), then its index line. arrays: the run's npz fields (status,
@@ -240,6 +326,21 @@ def open_run(path):
     """A run file as a dict of arrays."""
     with np.load(path, allow_pickle=False) as d:
         return {k: d[k] for k in d.files}
+
+
+def _process_alive(pid):
+    """False when the process is gone or a zombie (a dead worker not yet reaped by the pool)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        state = Path("/proc/%d/stat" % pid).read_text().rsplit(")", 1)[1].split()[0]
+        return state not in ("Z", "X")
+    except (OSError, IndexError):
+        return True                                   # no /proc (macOS): kill(0) is all there is
 
 
 def _write_json(path, obj):

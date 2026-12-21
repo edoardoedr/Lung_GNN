@@ -68,9 +68,9 @@ class GeneratorPool:
 
     def stop(self, grace_s=None):
         """Ask the workers to stop after their current run; kill them after grace_s (default: one run time
-        bound from the generation settings, at most 1 h)."""
+        bound from the generation settings, at most 1 h). Returns the workers' exit codes (None: killed here)."""
         if not self.procs:
-            return
+            return []
         self.stop_file.parent.mkdir(parents=True, exist_ok=True)
         self.stop_file.touch()
         if grace_s is None:
@@ -79,12 +79,16 @@ class GeneratorPool:
         t0 = time.time()
         while self.alive() and time.time() - t0 < grace_s:
             time.sleep(1.0)
+        codes = [p.poll() for p in self.procs]
         for p in self.procs:
             if p.poll() is None:
                 log.warning("generator worker pid %d killed after %.0f s", p.pid, grace_s)
                 p.kill()
+        for p in self.procs:
+            p.wait()
         log.info("generator pool %s stopped", self.id)
         self.procs = []
+        return codes
 
     def wait(self):
         for p in self.procs:

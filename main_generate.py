@@ -10,6 +10,7 @@ show the random config of one run (GNN_PLAN.md 4).
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -54,8 +55,12 @@ def main(argv=None):
                       target_runs_per_lung=a.target or None, solver_cache=a.solver_cache)
     cache = Path(a.cache).resolve()
     start(cache / a.generation / "_generate", "generate", raw)
-    generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(), cache / a.generation / "_generate" / "logs",
-                 exclude)
+    try:
+        generate.run(gen, raw, a.lungs, cache, a.generation, pool, a.val, Path.cwd(),
+                     cache / a.generation / "_generate" / "logs", exclude)
+    except generate.Incomplete as e:
+        logging.getLogger("eurelaps_gnn").error("%s", e)
+        return 130 if e.interrupted else 1
     return 0
 
 

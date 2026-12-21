@@ -181,18 +181,40 @@ def to_device(obj, device, _memo=None):
     return out
 
 
+class _LRU(collections.OrderedDict):
+    """A dict that keeps its last `cap` used entries (cap None: all)."""
+
+    def __init__(self, cap=None):
+        super().__init__()
+        self.cap = None if cap is None else max(int(cap), 1)
+
+    def get_or(self, key, make):
+        if key in self:
+            self.move_to_end(key)
+            return self[key]
+        value = self[key] = make()
+        while self.cap is not None and len(self) > self.cap:
+            self.popitem(last=False)
+        return value
+
+
 class StaticStore:
     """The lungs of a process by (lung_id, mirrored), and their FEM residuals by device / dtype.
 
     device_residuals: None = every residual built on its device and kept there (the evaluations: a few lungs);
-    N = residuals built once on the CPU (RAM) and copied to the device on use, the last N used kept there (LRU).
-    A training on ~1000 lungs, mirrored, needs ~1900 residuals of ~32 MB (the wall grid): 60 GB on the GPU otherwise."""
+    N = residuals built once on the CPU (RAM) and copied to the device on use, the last N used kept there (LRU),
+    with their Jacobi scalings. A training on ~1000 lungs, mirrored, needs ~1900 residuals of ~32 MB (the wall
+    grid): 60 GB on the GPU otherwise.
+    static_cache: the lungs kept (LRU, None = all): ~535 B per node (10 mm 0.6 MB, 3.5 mm ~8 MB, mirrored the
+    same again), reloaded in ~10 ms at 10 mm; every DataLoader worker holds its own store.
+    residual_cache: the residuals kept in RAM (LRU, None = all): a rebuild costs ~1 s at 10 mm, more at 3.5 mm."""
 
-    def __init__(self, folders, device_residuals=None):
+    def __init__(self, folders, device_residuals=None, static_cache=None, residual_cache=None):
         self.folders = {k: Path(v) for k, v in folders.items()}
-        self._static, self._residual, self._jacobi, self._cfg = {}, {}, {}, {}
+        self._static, self._residual, self._jacobi = _LRU(static_cache), _LRU(residual_cache), _LRU(residual_cache)
+        self._cfg = {}
         self.device_residuals = device_residuals
-        self._on_device = collections.OrderedDict()
+        self._on_device, self._jacobi_device = _LRU(device_residuals), _LRU(device_residuals)
 
     def __contains__(self, lung_id):
         return lung_id in self.folders
@@ -202,12 +224,8 @@ class StaticStore:
 
     def get(self, lung_id, mirrored=False):
         key = (lung_id, bool(mirrored))
-        if key not in self._static:
-            if mirrored:
-                self._static[key] = mirror_static(self.get(lung_id))
-            else:
-                self._static[key] = load_static(self.folders[lung_id])
-        return self._static[key]
+        return self._static.get_or(key, lambda: mirror_static(self.get(lung_id)) if mirrored
+                                   else load_static(self.folders[lung_id]))
 
     def __getitem__(self, key):
         return self.get(*key) if isinstance(key, tuple) else self.get(key)
@@ -227,32 +245,30 @@ class StaticStore:
         """CollapseResidual of a lung (cached per key, device, dtype, barrier_floor). The fraction model's stiffness
         factors are given (static.npz tet_scale): eurelaps_lung would compute them from the trees' surfaces, which
         are not where a mirrored lung is."""
-        if self.device_residuals is not None and torch.device(device).type != "cpu":
+        if self._lru_on_device(device):
             dk = (tuple(key), str(device), dtype, barrier_floor)
-            if dk in self._on_device:
-                self._on_device.move_to_end(dk)
-            else:
-                self._on_device[dk] = to_device(self.residual(key, "cpu", dtype, barrier_floor), device)
-                while len(self._on_device) > max(int(self.device_residuals), 1):
-                    self._on_device.popitem(last=False)
-            return self._on_device[dk]
-        ck = (tuple(key), str(device), dtype, barrier_floor)
-        if ck not in self._residual:
+            return self._on_device.get_or(dk, lambda: to_device(self.residual(key, "cpu", dtype, barrier_floor),
+                                                                device))
+
+        def build():
             from eurelaps_lung.fem.torch_physics import CollapseResidual
             lung_id, mirrored = key
             s = self.get(lung_id, mirrored)
             kw = {}
             if s.tet_scale is not None and bool((s.tet_scale != 1.0).any()):
                 kw["tet_scale"] = s.tet_scale.double().numpy()
-            self._residual[ck] = CollapseResidual.from_config(
+            return CollapseResidual.from_config(
                 self.eurelaps_config(lung_id), self.problem(lung_id, mirrored), s.sign, device, dtype, barrier_floor,
                 **kw)
-        return self._residual[ck]
+        return self._residual.get_or((tuple(key), str(device), dtype, barrier_floor), build)
+
+    def _lru_on_device(self, device):
+        return self.device_residuals is not None and torch.device(device).type != "cpu"
 
     def jacobi(self, key, nu, device="cpu", dtype=torch.float32, barrier_floor=None):
         """(n, 3) diagonal stiffness at rest (R / jacobi = mm), cached per key and nu. barrier_floor: the caller's,
         so the residual it already holds is used (at rest the barrier is off: the value does not depend on it)."""
         ck = (tuple(key), round(float(nu), 9), str(device), dtype)
-        if ck not in self._jacobi:
-            self._jacobi[ck] = self.residual(key, device, dtype, barrier_floor).jacobi_scale(float(nu)).detach()
-        return self._jacobi[ck]
+        cache = self._jacobi_device if self._lru_on_device(device) else self._jacobi   # bounded as the residuals
+        return cache.get_or(ck, lambda: self.residual(key, device, dtype, barrier_floor)
+                            .jacobi_scale(float(nu)).detach())

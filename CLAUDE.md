@@ -115,11 +115,17 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   writer's own `index/<worker>.jsonl`; claims `claims/<lung>/<seed>` with `O_EXCL`, taken over when older than
   2 x max_solve_s x frames + 5 min. A run file without its index line (writer killed between the two) is removed by
   the claim that finds it. A generation = `generation.json` (GenerateConfig + eurelaps_lung version + rules hash):
-  other settings, another FEM version or a changed `lung.json` / `problem.npz` raise `GenerationMismatch`. The index
+  other settings (the key order of `sampling.collapse` / `turn` included: it decides the draws), another FEM version
+  or rules raise `GenerationMismatch`; another eurelaps_lung git commit only warns. The lungs' `lung.json` /
+  `problem.npz` are hashed as they are now (size + mtime in `lungs.json` skip unchanged files): changed after
+  prepare (static.npz stale) or since the lung entered the generation = `GenerationMismatch`. The index
   line carries per-frame `J_min`, volume ratio and wall penetration (the sampler filters without opening files).
 - **Generator**: workers in their own session (Ctrl-C reaches the generator, which stops them by the stop file),
   stopping when their parent is gone. `next_task`: the validation lungs' seeds 0..val_runs-1 first (`--val`), then
-  the lung with the fewest runs, its lowest free seed (breadth-first). One `LungSolver` per (worker, lung), an LRU of
+  the lung with the fewest runs, its lowest free seed (breadth-first). A claim counts only while its owner lives (same host:
+  pid alive, not a zombie; another host: younger than the stale time): a dead worker's seed is given again and taken
+  over; a worker with nothing free waits while others still hold live claims. `generate.run` raises `Incomplete`
+  (main_generate exit 1, 130 on Ctrl-C) when a worker exited with an error or lungs are below the target. One `LungSolver` per (worker, lung), an LRU of
   `solver_cache`; per run `reset()`, `set_body`, `set_regions`, the ramp lam = k / frames warm-started; a reused
   solver gives the fresh one's U exactly (`test_reuse_equals_fresh`). A dropped solver's GPU memory is freed
   (`gc.collect()` + `empty_cache`); breadth-first over thousands of lungs: `--solver-cache 1` (12 workers x 4
@@ -161,10 +167,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   `fitE_frac100` / `loo_frac100b`.
 - **Residuals in RAM**: a `CollapseResidual` is ~32 MB (the wall grid); IDC + LUNA16 mirrored ~1900 of them. The
   training's `StaticStore(folders, device_residuals=data.residual_device_cache)` builds each on the CPU and keeps the
-  last N on the GPU (LRU, `to_device`); `jacobi` takes the caller's `barrier_floor` to reuse it. Evaluations build
+  last N on the GPU (LRU, `to_device`, their Jacobi scalings too); `data.residual_cache` bounds the RAM ones and
+  `data.static_cache` (256) the lungs of each process (3.5 mm: ~8 MB a lung, a DataLoader worker each); `jacobi` takes the caller's `barrier_floor` to reuse it. Evaluations build
   on the device. Test: `test_losses.test_residual_device_cache`.
 - **Physics loss**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`): skipped and counted
-  (`skipped_graphs`); the `admissibility` term (det F, always finite) brings it back. float32: the residual of a FEM
+  (`skipped_graphs`, `skipped_fraction`; the metric: `undefined`, eval `frames_without_residual`); the `admissibility` term (det F, always finite) brings it back. float32: the residual of a FEM
   state is 1.3e-6 mm (Jacobi-scaled; float64 9.7e-7); two float32 bugs of eurelaps_lung's `torch_physics` were
   fixed there (2026-12-11).
 - **Normaliser**: inputs mean / SD per channel, output scale only (mean 0, the clamp acts on mm); fitted on

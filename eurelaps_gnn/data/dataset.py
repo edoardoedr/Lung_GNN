@@ -26,15 +26,16 @@ def _run(path):
 class GraphDataset(Dataset):
     """folders: {lung_id: prepared folder}; spec: FeatureSpec; generate: GenerateConfig (source "loads")."""
 
-    def __init__(self, folders, spec, generate=None):
+    def __init__(self, folders, spec, generate=None, static_cache=None):
         self.folders, self.spec, self.generate = dict(folders), spec, generate
+        self.static_cache = static_cache
         self._store = None
         self._tissue = {}
 
     @property
     def store(self):
         if self._store is None:                       # built in the process that uses it
-            self._store = StaticStore(self.folders)
+            self._store = StaticStore(self.folders, static_cache=self.static_cache)
         return self._store
 
     def __len__(self):                                # the samplers decide what an epoch is

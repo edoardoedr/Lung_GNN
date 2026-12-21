@@ -153,17 +153,19 @@ class Generator:
         return arrays, params
 
 
-def next_task(cache, train, val, val_runs, target, rng):
-    """(lung_id, seed) to solve next, None when there is nothing left: the validation lungs' seeds
-    0..val_runs-1 first, then the training lung with the fewest runs (done + claimed), ties at random."""
+def next_task(cache, train, val, val_runs, target, rng, stale_s=None):
+    """(lung_id, seed) to solve next, None when there is nothing free: the validation lungs' seeds
+    0..val_runs-1 first, then the training lung with the fewest runs (done + claimed by a live worker), ties at
+    random. A dead worker's claim (cache.claim_alive with stale_s) does not count: its seed is given again and
+    claim() takes it over."""
     for lung_id in val:
-        taken = cache.done_seeds(lung_id) | cache.claimed(lung_id)
+        taken = cache.done_seeds(lung_id) | cache.claimed(lung_id, stale_s)
         free = [s for s in range(val_runs) if s not in taken]
         if free:
             return lung_id, free[0]
     best = []
     for lung_id in train:
-        taken = cache.done_seeds(lung_id) | cache.claimed(lung_id)
+        taken = cache.done_seeds(lung_id) | cache.claimed(lung_id, stale_s)
         if target is not None and len(taken) >= target:
             continue
         best.append((len(taken), rng.random(), lung_id, taken))
@@ -196,8 +198,12 @@ def worker_loop(task):
             log.info("worker %s: the generator process is gone: stopping (%d runs)", task["worker"], n)
             break
         cache.refresh()
-        t = next_task(cache, task["train"], task["val"], task["val_runs"], task.get("target"), rng)
+        t = next_task(cache, task["train"], task["val"], task["val_runs"], task.get("target"), rng, stale)
         if t is None:
+            busy = sum(len(cache.claimed(l, stale) - cache.done_seeds(l)) for l in task["train"] + task["val"])
+            if busy:                                     # the last runs, solved by others: one may die
+                time.sleep(10.0 + rng.random() * 5.0)
+                continue
             log.info("worker %s: nothing left to solve (%d runs)", task["worker"], n)
             break
         lung_id, seed = t

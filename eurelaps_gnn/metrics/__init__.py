@@ -104,7 +104,9 @@ class PhysicsResidualMetric(Metric):
         barrier_floor: float | None = 1e-3
 
     def __call__(self, U, batch):
-        out = dict(mean_mm=[])
+        # mean_mm is NaN on a graph with an inverted tet (no residual there) and the aggregates skip NaN:
+        # `undefined` (1 per such graph; its mean = their share) says how many the mean leaves out
+        out = dict(mean_mm=[], undefined=[])
         dt = self.dtype or torch.float32
         for info, Ug in zip(batch.graphs, batch.split(U)):
             res = self.store.residual(info.key, self.device, dt, self.params.barrier_floor)
@@ -112,9 +114,11 @@ class PhysicsResidualMetric(Metric):
                 _, J = res.fem.deformation_gradient(Ug.detach().to(dt))
                 if bool((J <= 1e-6).any()):                     # inverted: the residual is not defined
                     out["mean_mm"].append(float("nan"))
+                    out["undefined"].append(1.0)
                     continue
                 R = res.residual(Ug.detach().to(dt), info.q_tri, info.load.nu, info.body, info.body_direction.numpy())
                 r = R[res.free] / self.store.jacobi(info.key, info.load.nu, self.device, dt,
                                                           self.params.barrier_floor)[res.free]
             out["mean_mm"].append(float(r.norm(dim=1).mean()))
+            out["undefined"].append(0.0)
         return out
