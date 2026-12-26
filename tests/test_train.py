@@ -202,6 +202,66 @@ def test_frozen_frame_set():
                                                        m["signature"]["val"])
 
 
+def test_validation_frames():
+    """validate.max_samples: the frames drawn are saved (val_frames); a resume with another max_samples, the offline
+    evaluation and frames_from use exactly them; a frozen run's resume without its frames.json is refused, and so is
+    a frozen resume of a run that was not frozen; a run solved again keeps the signature, not the fingerprint."""
+    from dataclasses import replace
+    from eurelaps_gnn.data import build_data, manifest
+    from eurelaps_gnn.evaluation.split import split_frames
+    helpers.cache_with_runs()
+    root = TMP / "cache_valframes"
+    shutil.rmtree(root, ignore_errors=True)
+    shutil.copytree(helpers.CACHE / helpers.GEN_NAME, root / helpers.GEN_NAME)
+    where = dict(dir=str(root), generation=helpers.GEN_NAME)
+
+    def refused(text, cfg, state):
+        try:
+            build_data(cfg, cfg.run_dir, state)
+        except manifest.ManifestMismatch as e:
+            assert text in str(e), e
+            return
+        raise AssertionError("accepted: %s" % text)
+
+    cfg = _cfg("smoke_valframes", cache=dict(where, freeze=True))
+    cfg.validate.max_samples = 2
+    data = build_data(cfg, cfg.run_dir)
+    f = cfg.run_dir / "frames.json"
+    m = manifest.read(f)
+    chosen = data.val_loader.sampler.items
+    every = manifest.items_of(manifest.entries(m, "val", data.cache))
+    assert len(chosen) == 2 < len(every) and m["version"] == manifest.VERSION and len(m["val_frames"]) == 2
+    assert m["signature"]["val"] == manifest.signature(chosen) != manifest.signature(every)
+    state = data.normaliser.state_dict()
+
+    cfg.validate.max_samples = 3                                 # resume with another value: the saved frames
+    assert build_data(cfg, cfg.run_dir, state).val_loader.sampler.items == chosen
+    assert manifest.read(f) == m
+    assert split_frames(cfg, cfg.run_dir, "val")[3] == chosen    # offline evaluation
+    new = _cfg("smoke_valframes_from", cache=dict(where, frames_from=str(f)))
+    assert build_data(new, new.run_dir).val_loader.sampler.items == chosen
+    assert manifest.read(new.run_dir / "frames.json")["val_frames"] == m["val_frames"]
+    v1 = {k: v for k, v in m.items() if k not in ("val_frames", "fingerprint")}
+    f.write_text(json.dumps(dict(v1, version=1)))               # a run of 2026-12-21: drawn again as it did
+    cfg.validate.max_samples = 2
+    assert split_frames(cfg, cfg.run_dir, "val")[3] == chosen
+    assert build_data(cfg, cfg.run_dir, state).val_loader.sampler.items == chosen
+    manifest.write(m, f)
+
+    f.rename(f.with_suffix(".bak"))                              # the frozen set lost: no rebuild from the cache
+    refused("restore the file", cfg, state)
+    unfrozen = _cfg("smoke_valframes_unfrozen", cache=dict(where))
+    st = build_data(unfrozen, unfrozen.run_dir).normaliser.state_dict()
+    unfrozen.data.cache.freeze = True
+    refused("not frozen", unfrozen, st)
+
+    runs = manifest.entries(m, "val", data.cache)                # the same runs solved again: other times
+    again = {l: [replace(e, time=e.time + 1.0) for e in es] for l, es in runs.items()}
+    assert manifest.fingerprint(chosen, runs) == m["fingerprint"]["val"] == manifest.fingerprint(chosen, data.cache)
+    assert manifest.fingerprint(chosen, again) != m["fingerprint"]["val"]
+    return "val %d of %d frames [%s, %s]" % (len(chosen), len(every), m["signature"]["val"], m["fingerprint"]["val"])
+
+
 def _eval_frames(cfg):
     """scripts/eval_frames.py on the run: a row per validation frame; its mean error is the training's."""
     import importlib.util

@@ -115,10 +115,11 @@ def build_data(cfg, run_dir, normaliser_state=None):
             if d.source == "online":
                 cache.wait(ready, d.warmup.timeout_s, what="the warm-up runs", alive=pool.alive)
             cache.refresh()
-        train_runs = val_runs = None
+        train_runs, items = None, []
         if cache is not None:
-            train_runs, val_runs = manifest.for_training(
-                d, cache, train, val, run_dir, normaliser_state is not None, cfg.path(d.cache.frames_from))
+            train_runs, _, items = manifest.for_training(
+                d, cache, train, val, run_dir, normaliser_state is not None, cfg.path(d.cache.frames_from),
+                cfg.validate.max_samples, cfg.seed)
         ds = GraphDataset(folders, spec, gen, d.static_cache)
         if d.source == "loads":
             sampler = LoadsSampler(train, d.steps_per_epoch, d.batch_graphs, gen.frames, cfg.seed, d.augment.mirror,
@@ -129,7 +130,6 @@ def build_data(cfg, run_dir, normaliser_state=None):
         train_loader = _loader(ds, sampler, d.batch_graphs, d.loader_workers, spec.id)
         val_loader = None
         if cache is not None and val:
-            items = manifest.subset(manifest.items_of(val_runs), cfg.validate.max_samples, cfg.seed)
             if items:
                 val_loader = _loader(ds, FixedSampler(items), d.batch_graphs, d.loader_workers, spec.id)
                 log.info("validation set: %d frames of %d lungs (fixed)", len(items), len(val))

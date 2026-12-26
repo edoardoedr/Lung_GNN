@@ -153,6 +153,8 @@ validation patients exactly (`data.split.val_from`: its `split.json`): every LUN
 
 **Same data for every architecture**: the cache may grow between two trainings, so a comparison fixes the frame set.
 `frames.json` in a run folder lists its runs (generation, lung, seed, frames, completion time; no FEM array) and
+the validation frames it drew (`validate.max_samples`); the evaluations print its signature (comparable with the
+results so far) and a fingerprint (generation and run times too: the same seeds solved again differ). Then
 `data.cache.frames_from` trains another model on it. For a training from before this file:
 
 ```bash

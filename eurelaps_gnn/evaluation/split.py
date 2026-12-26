@@ -35,7 +35,8 @@ def train_config(run_dir, base=None):
 def split_frames(tcfg, run_dir, which="val", max_frames=None, seed=0, frames=None):
     """(folders, cache, GenerateConfig, items, lung ids) of a run's split `which` (val | train): the frames saved in
     its frames.json (data/manifest.py); a run without one (before 2026-12-21) or whose training runs were not frozen:
-    the cache's as they are now. frames: another frames.json, its validation frames instead of the run's (val only:
+    the cache's as they are now. val: the frames it validated on (val_frames; a frames.json of version 1 or none:
+    drawn again from its validate.max_samples and seed, as its training did). frames: another frames.json, its validation frames instead of the run's (val only:
     an older network on the frames of a newer one)."""
     split = json.loads((Path(run_dir) / "split.json").read_text())
     d = tcfg.data
@@ -56,10 +57,15 @@ def split_frames(tcfg, run_dir, which="val", max_frames=None, seed=0, frames=Non
         raise FileNotFoundError("%s: %d %s lung(s) of %s not found in data.lungs: %s" % (
             run_dir, len(wanted) - len(ids), which, "split.json" if frames is None else frames,
             ", ".join(sorted(set(wanted) - set(ids)))))
-    if saved is not None and saved[which] is not None:
+    old = saved is None or saved["version"] == 1                # its validation subset was not saved
+    if saved is not None and which == "val":
+        items = manifest.val_items(saved, cache)
+        if old and frames is None:
+            items = manifest.subset(items, tcfg.validate.max_samples, tcfg.seed)
+    elif saved is not None and saved[which] is not None:
         items = manifest.items_of(manifest.entries(saved, which, cache))
     elif which == "val":
-        items = validation_items(cache, ids, d.generate.val_runs_per_lung)
+        items = validation_items(cache, ids, d.generate.val_runs_per_lung, tcfg.validate.max_samples, tcfg.seed)
     else:
         items = manifest.items_of({l: cache.runs(l) for l in ids})
     return folders, cache, gen, manifest.subset(items, max_frames, seed), ids

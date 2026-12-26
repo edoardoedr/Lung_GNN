@@ -92,6 +92,8 @@ Commands: [RUNBOOK.md](RUNBOOK.md) phase 2.
       `vol`, `origin`, `box`); one sample assembly for training and prediction (`dataset.sample_item`); `extends`
       replaces a model of another type; frame sets (`data/manifest.py`, `data.cache.freeze` / `frames_from`,
       `scripts/freeze_frames.py`, `frames` in the evaluations); `step_s` and the GPU memory peaks in metrics.csv.
+      Review fixes (2026-12-22): frames.json version 2 saves the validation frames drawn (`val_frames`), a frozen
+      run does not resume without its file, a `fingerprint` (generation + run times) beside the signature.
 - [ ] Phase B, Transolver (`models/transolver.py`, `exp_no_transolver_fast.json`): written against PhysicsNeMo
       2.3.0's source; on the Mac its wrapper runs on a stand-in only. Left: the contract test, the timings and the
       smoke training on the server (RUNBOOK.md 3), then the training (stage 1).

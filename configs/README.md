@@ -46,7 +46,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `data.cache.dir`, `data.cache.generation` | cache, gen_v1 | the cache generation folder |
 | `data.cache.until` | null | source `cache`: only runs finished before this unix time (reproducible) |
 | `data.cache.max_runs_per_lung` | null | ... or only the first k runs of each lung |
-| `data.cache.freeze` | false | source `cache`: the runs eligible at the start are the training's to its end, saved in `<run>/frames.json` (false: the runs finished meanwhile enter at each epoch). The validation frames are fixed and saved in it either way; a resume and `against: "split"` evaluations use the file |
+| `data.cache.freeze` | false | source `cache`: the runs eligible at the start are the training's to its end, saved in `<run>/frames.json` (false: the runs finished meanwhile enter at each epoch). The validation frames are fixed and saved in it either way (`val_frames`: the ones `validate.max_samples` drew); a resume and `against: "split"` evaluations use the file. A frozen run does not resume without its file |
 | `data.cache.frames_from` | null | a `frames.json` (a frozen run's, or made by `scripts/freeze_frames.py` from a training that did not freeze): exactly its training runs and validation frames, to compare architectures on the same data. An error if the cache is another generation, a run of it is gone or was solved again, or the validation lungs are not this split's. Not with `until` / `max_runs_per_lung` |
 | `data.generate.config` | ../generate.json | the generation law |
 | `data.generate.workers` | 2 | worker processes |
@@ -76,7 +76,7 @@ Changing anything here needs a new cache generation name (`data.cache.generation
 | `loss.balance` | null | adaptive multipliers on top of the weights: `{"type": "relobralo" \| "softadapt", "params"}` (below); total = Σ w_i(epoch) λ_i L_i, training only (the validation loss is unbalanced) |
 | `optim.type`, `lr`, `lr_final`, `epochs`, `clip`, `weight_decay` | adam, 1e-4, 1e-6, 200, 1.0, 0 | `adam` \| `adamw` \| `"module:Class"` (any torch-style optimiser, e.g. of `physicsnemo.optim`); exponential decay lr → lr_final per epoch; `clip` null: no clipping (the gradient norm is logged anyway, `train/grad_norm`) |
 | `optim.params` | {} | extra constructor arguments, e.g. `{"fused": true}`, `{"betas": [0.9, 0.99]}` |
-| `validate.every_epochs`, `metrics`, `max_samples` | 1, [nodal_error, collapse_percent_error, admissibility], null | |
+| `validate.every_epochs`, `metrics`, `max_samples` | 1, [nodal_error, collapse_percent_error, admissibility], null | max_samples: a random subset of the validation frames (the training seed), drawn once and saved in `frames.json` (a resume keeps it, whatever the value now) |
 | `checkpoint.keep`, `best_by` | [last, best], val/nodal_error_mean | |
 
 ### Models (`model.type`)

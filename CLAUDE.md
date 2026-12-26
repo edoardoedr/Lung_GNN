@@ -150,10 +150,13 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   (`set_epoch`); the validation frames are fixed at its start (`validation_items`: seeds 0..val_runs-1).
 - **Frame sets** (`data/manifest.py`, 2026-12-21): every training writes `<run>/frames.json`: its validation runs and,
   with `data.cache.freeze` / `frames_from`, its training runs, as (seed, frames, completion time) per lung of one
-  generation (the time: a run solved again is another run). Resume and `evaluation/split.py` read it; runs without
-  it fall back to the cache as it is now. Not frozen stays the default: exp1_fraction starts while its cache grows.
-  `signature` leaves the generation out so that the hashes in RESULTS.md stay valid; compare it with
-  `generation_of`.
+  generation (the time: a run solved again is another run), and (version 2, 2026-12-22) `val_frames`, the frames
+  `validate.max_samples` drew. Resume and `evaluation/split.py` read it; a resume keeps its validation frames
+  whatever max_samples says now, and a frozen run's resume without the file is refused (no rebuild from a grown
+  cache). Runs without it, or with a version-1 file, fall back to the cache as it is now, the subset drawn again
+  from their max_samples and seed. Not frozen stays the default: exp1_fraction starts while its cache grows.
+  `signature` leaves the generation and the run times out so that the hashes in RESULTS.md stay valid;
+  `fingerprint` adds both (eval column `frames_fingerprint`): compare frame sets with it.
 - **Physical geometry in the batch**: `pos` (mm, relative to the hilum), `vol`, `origin`, `box`, for the models on
   coordinates; None in a Batch made by hand (`batch.geometry` raises). Transolver has no padding mask: one call per
   graph size (`models/ragged.py`), never padded. On the Mac `tests/test_models.py` runs its wrapper on a stand-in:

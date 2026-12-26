@@ -6,7 +6,8 @@ architecture then trains on the same runs and validates on the same frames (data
 
 From RUN_DIR's config, split.json and data_seen.jsonl (the runs per lung at each epoch): the training runs are each
 lung's first k in completion order, k = its runs at the last epoch; the validation runs those of the seeds
-0..val_runs_per_lung-1 among the runs of the first epoch (the validation set is fixed at the start). It says whether
+0..val_runs_per_lung-1 among the runs of the first epoch (the validation set is fixed at the start), and of their
+frames the ones it validated on (validate.max_samples, drawn with its seed as the training did). It says whether
 the cache grew during the training (then its early epochs saw fewer runs than the frame set) and prints the
 validation frames' signature, to compare with the one of its evaluations. Nothing else is written.
 """
@@ -58,14 +59,16 @@ def main(argv=None):
         train[l] = runs[:d.cache.max_runs_per_lung] if d.cache.max_runs_per_lung is not None else runs
     val = {l: [e for e in seen_runs(l, first) if e.n_frames > 0 and e.seed < d.generate.val_runs_per_lung]
            for l in split["val"]}
-    m = manifest.make(d.cache.generation, train, val, dict(from_run=str(a.run_dir), epochs=len(seen)))
+    items = manifest.subset(manifest.items_of(val), cfg.validate.max_samples, cfg.seed)
+    m = manifest.make(d.cache.generation, train, val, dict(from_run=str(a.run_dir), epochs=len(seen),
+                                                         max_samples=cfg.validate.max_samples, seed=cfg.seed), items)
     grew = sum(last.get(l, 0) - first.get(l, 0) for l in split["train"])
     after = sum(len(cache.finished(l)) - last.get(l, 0) for l in split["train"])
     print("training runs: %d of %d lungs [%s]; %+d during the training%s; %d more in the cache since" % (
         sum(map(len, train.values())), len(train), m["signature"]["train"], grew,
         " (its early epochs drew from fewer runs)" if grew else "", after))
-    print("validation: %d frames of %d lungs [%s, %s]" % (len(manifest.items_of(val)), len(val), d.cache.generation,
-                                                         m["signature"]["val"]))
+    print("validation: %d frames of %d lungs [%s, %s, %s]" % (len(items), len(val), d.cache.generation,
+                                                             m["signature"]["val"], m["fingerprint"]["val"]))
     print("written: %s" % manifest.write(m, a.out))
     return 0
 
