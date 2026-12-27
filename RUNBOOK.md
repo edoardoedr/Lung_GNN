@@ -60,6 +60,12 @@ the variants that prepared) must exist first: every lung at 10 runs (~22 Dec eve
 nodes per lung (max 58k): `base_fraction.json` has 4 graphs per batch and `checkpoint_segments` 5, estimates that
 the smoke test checks (memory, s / step, with the generator beside it).
 
+**Queued (2026-12-27 22:28 UTC)**: the hub job `exp1_fraction_queue_20261227b` waits for main_generate (pid 1924)
+and its workers to end, then `git pull --ff-only`, 2b (the smoke test, its metrics.csv in the job's log), and 2c only
+if the smoke test exits 0 (log `$G/runs/exp1_fraction.log`). Status: `hub -s exp1_fraction_queue_20261227b`; the
+server commit used is printed in the job's log. 2c with the default 100 x 500: adjust from the smoke test's s / step
+by stopping it and resuming with `--set` if needed.
+
 The validation lungs (in each new shell, before 2a):
 
 ```bash
