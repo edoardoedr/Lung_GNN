@@ -23,22 +23,25 @@ git -C ~/Lung_project/Lung_GNN pull
 git -C ~/Lung_project/lung_collapse pull
 ```
 
-## 1. The generation gen_fraction_v1 (running)
+## 1. The generation gen_fraction_v1 (completing to 15: pool 925fde4a since 2026-12-26 11:38, ~246 runs/h, ETA ~28 Dec noon)
 
 2820 fraction lungs (g4 / g6 / g8, `base_fraction.json`'s excludes left out), target 15 runs per lung, 12 workers,
 ~260-290 runs/h; breadth-first: every lung gets its next seed before any gets two more. Never under CUDA MPS (both
-MPS pools hung within ~1 h, RESULTS.md "Generation throughput"). 2026-12-20 16:52: 13719 runs, 3-5 per lung;
-10 per lung ~22 Dec evening, 15 per lung ~24 Dec.
+MPS pools hung within ~1 h, RESULTS.md "Generation throughput"). **2026-12-23 11:10 the pool died** (every worker
+at once, no traceback: killed from outside) at 30634 runs, every lung 10-11, the 54 validation lungs complete.
+Completing to 15 before the training (user, 2026-12-26): 11666 runs, ~42-45 h alone on the GPU; the restart below
+(the new code takes the dead workers' claims over at once). If the container restarts again, the same command
+resumes.
 
-- [ ] Every few hours: runs still arriving ("last run" a few minutes ago at most), 12 workers alive.
+- [ ] While it runs, every few hours: runs still arriving ("last run" a few minutes ago at most), 12 workers alive.
 
 ```bash
 python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 15
 pgrep -af "generate.worker" | wc -l                        # 12
 ```
 
-If it must be restarted (a dead or hung pool; the runs done stay, the claims of killed workers free themselves
-after 3.4 h):
+If it must be restarted (a dead or hung pool; the runs done stay, the claims of dead workers are taken over;
+main_generate exits 1 if it ends short of the target):
 
 ```bash
 touch $(ls -td $G/cache/gen_fraction_v1/pools/*/ | head -1)stop    # the workers finish their run and stop
@@ -71,7 +74,7 @@ EOF
 echo $VAL | wc -w                                            # 54
 ```
 
-- [ ] 2a The validation runs complete (2026-12-20: 0 of 54, 5 each; 54 of 54 needed before 2c):
+- [x] 2a The validation runs complete (2026-12-26: 54 of 54):
 
 ```bash
 python - "$G" $VAL <<'EOF'

@@ -34,6 +34,24 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 - Optional heavy imports (physicsnemo, torch_geometric, dgl, neuraloperator, vtk via eurelaps_lung) go inside the
   function / class that uses them.
 
+## Running on the server (`hub`)
+
+`hub` (guide: `~/Desktop/Code personal project/hub-kit/GUIDA.md`) runs commands on the JupyterHub server from the Mac,
+through its terminals API; repo there `~/Lung_project/Lung_GNN`, data `$G` = `/home/jovyan/Dataset_Lungs/GNN`.
+
+- Short command: `hub 'cd ~/Lung_project/Lung_GNN && ...'` (timeout 120 s, `-t SEC`). Every call is a new shell:
+  `cd` each time and run Python with `conda run -n lunggnn python ...` (or `conda activate lunggnn` first).
+- Long job: `hub -b NAME '...'`, status / log `hub -s NAME`, all jobs `hub -s`, stop `hub -k NAME`. Descriptive
+  names, never reused (the same name overwrites the log). Jobs die if the server restarts (as `nohup` ones).
+- Files: `hub -g REMOTE [LOCAL]` downloads, `hub -p LOCAL [REMOTE]` uploads (inside the home, not hidden). Only the
+  files the user asks for; never patient data.
+- Read-only checks (status, logs, `cache_status`, `train_status`, `nvidia-smi`, `pgrep`) need no confirmation.
+  **Ask first** before: a GPU job, stopping a job (`hub -k`, kill), `rm`, overwriting files or results (`-f`), a
+  `git pull` while a job runs. Check `nvidia-smi` before proposing a GPU job.
+- Never edit code on the server: edit here, the user commits and pushes, then `git pull --ff-only` there. Note the
+  job name and the server's commit (`git rev-parse --short HEAD`) of every training.
+- Never print patient data, never read the token.
+
 ## Environments
 
 | Where | Use |
