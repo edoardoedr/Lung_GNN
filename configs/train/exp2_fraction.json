@@ -1,0 +1,15 @@
+{
+  "_comment": "Experiment 2 (data + physics, GNN_PLAN.md 7.2; the loss of exp2_luna16.json, physics weight ramped to 0.1 over 20 epochs) on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): against exp1_fraction, the effect of the physics term at 3.5 mm. The residuals are bounded: ~5500 mirrored training lungs, each residual tens of MB at 3.5 mm (data.residual_cache in RAM, the container has 128 GiB; data.residual_device_cache on the GPU beside the training's ~35 GB). Keys: configs/README.md",
+  "extends": "base_fraction.json",
+  "run_name": "exp2_fraction",
+  "data": {
+    "residual_cache": 256,
+    "residual_device_cache": 64
+  },
+  "loss": {"terms": [
+    {"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}},
+    {"type": "physics_residual", "weight": {"schedule": "linear", "from": 0.0, "to": 0.1, "epochs": [0, 20]},
+     "params": {"scaling": "jacobi", "scale_mm": 10.0, "barrier_floor": 1e-3}}
+  ]},
+  "validate": {"metrics": ["nodal_error", "collapse_percent_error", "admissibility", "physics_residual"]}
+}

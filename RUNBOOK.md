@@ -23,34 +23,10 @@ git -C ~/Lung_project/Lung_GNN pull
 git -C ~/Lung_project/lung_collapse pull
 ```
 
-## 1. The generation gen_fraction_v1 (completing to 15: pool 925fde4a since 2026-12-26 11:38, ~246 runs/h, ETA ~28 Dec noon)
+## 1. The generation gen_fraction_v1: done
 
-2820 fraction lungs (g4 / g6 / g8, `base_fraction.json`'s excludes left out), target 15 runs per lung, 12 workers,
-~260-290 runs/h; breadth-first: every lung gets its next seed before any gets two more. Never under CUDA MPS (both
-MPS pools hung within ~1 h, RESULTS.md "Generation throughput"). **2026-12-23 11:10 the pool died** (every worker
-at once, no traceback: killed from outside) at 30634 runs, every lung 10-11, the 54 validation lungs complete.
-Completing to 15 before the training (user, 2026-12-26): 11666 runs, ~42-45 h alone on the GPU; the restart below
-(the new code takes the dead workers' claims over at once). If the container restarts again, the same command
-resumes.
-
-- [ ] While it runs, every few hours: runs still arriving ("last run" a few minutes ago at most), 12 workers alive.
-
-```bash
-python scripts/cache_status.py $G/cache/gen_fraction_v1 --target 15
-pgrep -af "generate.worker" | wc -l                        # 12
-```
-
-If it must be restarted (a dead or hung pool; the runs done stay, the claims of dead workers are taken over;
-main_generate exits 1 if it ends short of the target):
-
-```bash
-touch $(ls -td $G/cache/gen_fraction_v1/pools/*/ | head -1)stop    # the workers finish their run and stop
-pkill -9 -f "eurelaps_gnn.generate.worker"                 # only if they do not stop within ~20 min (hung)
-pgrep -af "main_generate|generate.worker"                 # nothing left
-nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_fraction/*" \
-  --exclude-from configs/train/base_fraction.json --cache $G/cache --generation gen_fraction_v1 \
-  --target 15 --workers 12 --device cuda --solver-cache 1 > $G/gen_fraction_v1.log 2>&1 &
-```
+Finished 2026-12-28 04:31:58 UTC: 42300 runs = 2820 lungs x 15, 1605 solver failures (RESULTS.md "Generation
+throughput"). The restart command is in this file's git history.
 
 ## 2. First fraction training: exp1_fraction (data loss)
 
@@ -93,7 +69,7 @@ print(len(val) - len(short), "of", len(val), "validation lungs complete;", len(s
 EOF
 ```
 
-- [ ] 2b Smoke test (any time: 1 epoch of 50 steps, 100 validation frames): paste the end of its log and the GPU
+- [x] 2b (2026-12-28 04:33 UTC, commit 49715ca: 1.06 s / step, peak 28.75 GB; RESULTS.md "exp1_fraction") Smoke test (any time: 1 epoch of 50 steps, 100 validation frames): paste the end of its log and the GPU
   memory seen during the steps; it gives s / step and the memory with the generator running.
 
 ```bash
@@ -103,7 +79,8 @@ python main_train.py --config configs/train/exp1_fraction.json \
 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv    # in another terminal, during the steps
 ```
 
-- [ ] 2c The training (100 epochs x 500 steps x 4 graphs, validation every 5 epochs on 1000 frames; epochs and
+- [ ] 2c **Running** since 2026-12-28 04:35 UTC (hub job `exp1_fraction_queue_20261227b`, commit 49715ca; epoch 73 / 100
+  at 17:12, ~10.2 min / epoch, ETA ~21:50 UTC). The training (100 epochs x 500 steps x 4 graphs, validation every 5 epochs on 1000 frames; epochs and
   steps may change after the smoke test's s / step):
 
 ```bash
@@ -111,7 +88,25 @@ nohup python main_train.py --config configs/train/exp1_fraction.json > $G/runs/e
 python scripts/train_status.py $G/runs --watch 600
 ```
 
+- [ ] 2d exp2_fraction (data + physics, `configs/train/exp2_fraction.json`: exp2_luna16's loss, residuals bounded
+  256 in RAM / 64 on the GPU). **Queued (2026-12-28 17:19 UTC)**: the hub job `exp2_fraction_queue_20261228b` waits
+  for section 3's job (pid 21777) and every training / evaluation to end, then `git pull --ff-only` (the config must
+  be pushed by then), a smoke test with the physics weight forced to 0.1 (at epoch 0 the ramp is 0 and the term is
+  not computed), and the training (100 x 500, log `$G/runs/exp2_fraction.log`) only if the smoke's step_s <= 3.0 s.
+  By hand:
+
+```bash
+python main_train.py --config configs/train/exp2_fraction.json --set run_name=exp2_fraction_smoke optim.epochs=1 \
+  data.steps_per_epoch=50 validate.max_samples=100 loss.terms.1.weight=0.1 2>&1 | tail -n 30
+nohup python main_train.py --config configs/train/exp2_fraction.json > $G/runs/exp2_fraction.log 2>&1 &
+```
+
 ## 3. Neural operators: Transolver (NEURAL_OPERATORS_PLAN.md, phase B and stages 0-1)
+
+**Queued (2026-12-28 17:15 UTC, commit 49715ca)**: the hub job `queue_eval_transolver_20261228` waits for
+exp1_fraction (main_train pid 20102), then the evaluation of exp1_fraction on its validation frames
+(`val.json`, name `val_fraction_v1`, log `$G/eval/val_fraction_v1.log`), then 3a, 3b, 3c below as written, and 3d
+only if 3b and 3c exit 0. Each step's tail is in the job's log: `hub -s queue_eval_transolver_20261228`.
 
 After section 0 (the code). No FEM run is started here. The smoke tests share the GPU with the generator and
 exp1_fraction: their times are upper bounds.
