@@ -48,6 +48,12 @@ through its terminals API; repo there `~/Lung_project/Lung_GNN`, data `$G` = `/h
 - Read-only checks (status, logs, `cache_status`, `train_status`, `nvidia-smi`, `pgrep`) need no confirmation.
   **Ask first** before: a GPU job, stopping a job (`hub -k`, kill), `rm`, overwriting files or results (`-f`), a
   `git pull` while a job runs. Check `nvidia-smi` before proposing a GPU job.
+- Queues of several steps: a script in `~/queues/` (outside the repository, uploaded with `hub -p`), sourcing
+  `~/queues/common.sh` (conda, `$G`, the helpers `ev CONFIG NAME [RUNS]`, `stepval`, `le`), started with
+  `hub -b NAME 'bash ~/queues/<script>.sh'`; jobs that must wait for another use a marker file there. In such a
+  script `set -o pipefail`, never `set -u` (conda's activate / deactivate scripts fail on it: 2026-12-27).
+- With the VPN on, the Mac reaches the server but not github.com: the user pushes with the VPN off; without it
+  `hub` answers "non raggiungibile".
 - Never edit code on the server: edit here, the user commits and pushes, then `git pull --ff-only` there. Note the
   job name and the server's commit (`git rev-parse --short HEAD`) of every training.
 - Never print patient data, never read the token.
@@ -84,6 +90,7 @@ python scripts/run_queue.py QUEUE_FILE                                      # tr
 python scripts/train_status.py RUNS_DIR [--watch S]                          # every training: state, epochs, ETA, val errors
 python scripts/eval_frames.py RUN_DIR [--checkpoint best|last|PATH] [--split val|train] [--top K]   # per-frame errors of a run
 python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}.json [--set k=v ...]   # runs vs FEM / vs the real lungs
+python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}_fraction.json [--set ...]   # the same for the fraction runs (3.5 mm)
 python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]       # every run on its own split
 python scripts/freeze_frames.py RUN_DIR --out FILE.json                      # the frame set of a training that did not freeze it (data.cache.frames_from)
 python scripts/collect_results.py --eval EVAL_DIR --runs RUNS_DIR --names N [N ...] --out FILE.csv   # every result in one CSV (for RESULTS.md)
@@ -106,7 +113,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 
 | Package | Job |
 |---|---|
-| `config.py` | JSON → dataclasses: `extends`, `--set` with list indices, unknown keys = errors, `_` comments; stage configs `DatasetConfig`, `GenerateConfig` (+ `SamplingConfig`), `TrainConfig` (+ `DataConfig` ...) |
+| `config.py` | JSON → dataclasses: `extends`, `--set` with list indices as dotted numbers (`loss.terms.1.weight=0.1`; `terms[1]` is no index: inside a free dict as `loss` it becomes a key `terms[1]`, silently), unknown keys = errors, `_` comments; stage configs `DatasetConfig`, `GenerateConfig` (+ `SamplingConfig`), `TrainConfig` (+ `DataConfig` ...) |
 | `registry.py` | `MODELS`, `LOSSES`, `BALANCERS`, `METRICS`: `{"type": name | "module:Class", "params": {...}}` checked against the class's `Params` |
 | `types.py` | `LungStatic`, `Load`, `Sample`, `GraphInfo`, `Batch`: what the packages exchange |
 | `versions.py`, `runner.py` | versions (eurelaps_lung + git + rules hash, torch, physicsnemo); run folder, logs, config_used |
@@ -172,7 +179,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   `validate.max_samples` drew. Resume and `evaluation/split.py` read it; a resume keeps its validation frames
   whatever max_samples says now, and a frozen run's resume without the file is refused (no rebuild from a grown
   cache). Runs without it, or with a version-1 file, fall back to the cache as it is now, the subset drawn again
-  from their max_samples and seed. Not frozen stays the default: exp1_fraction starts while its cache grows.
+  from their max_samples and seed. Not frozen stays the default (a training may start while its cache grows).
   `signature` leaves the generation and the run times out so that the hashes in RESULTS.md stay valid;
   `fingerprint` adds both (eval column `frames_fingerprint`): compare frame sets with it.
 - **Physical geometry in the batch**: `pos` (mm, relative to the hilum), `vol`, `origin`, `box`, for the models on

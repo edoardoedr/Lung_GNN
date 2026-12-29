@@ -22,6 +22,7 @@ import statistics as st
 from pathlib import Path
 
 FEM_COL = {"real": "loo_on003_assd_mm", "fit": "fitE_on003_assd_mm"}
+NET = "MGN 128x15, 10 mm"          # runs.json "net" of a run, when not given
 
 
 def kind_of(name):
@@ -83,11 +84,11 @@ def real_cells(per, lungs):
 def final_table(cfg, data):
     ref = cfg["reference_lungs"]
     alln = sorted({l for (r, k), per in data.items() if k in ("fem", "real") for l in per})   # every cohort lung
-    out = ["| Model | Data | Loss | Mirror | Val \\|GNN − FEM\\| points | Cohort %d \\|GNN − FEM\\| points "
+    out = ["| Model | Network | Data | Loss | Mirror | Val \\|GNN − FEM\\| points | Cohort %d \\|GNN − FEM\\| points "
            "| Val \\|GNN − FEM\\| ASSD | Cohort %d \\|GNN − FEM\\| ASSD | ASSD GNN vs real (cohort %d) "
            "| ASSD FEM vs real (cohort %d) | Cohort %d \\|GNN − FEM\\| points | Cohort %d \\|GNN − FEM\\| ASSD "
            "| ASSD GNN vs real (cohort %d) | ASSD FEM vs real (cohort %d) |" % ((len(ref),) * 4 + (len(alln),) * 4),
-           "|" + "---|" * 14]
+           "|" + "---|" * 15]
     for m in cfg["runs"]:
         run = m["run"]
         val, fem = data.get((run, "val"), {}), data.get((run, "fem"), {})
@@ -95,7 +96,7 @@ def final_table(cfg, data):
         g, f = real_cells(data.get((run, "real"), {}), ref)
         ga, fa = real_cells(data.get((run, "real"), {}), alln)
         out.append("| %s |" % " | ".join([
-            run, m["data"], m["loss"], m["mirror"],
+            run, m.get("net", NET), m["data"], m["loss"], m["mirror"],
             ms([v["points"] for v in val.values()]), ms([v["points"] for v in fem_ref]),
             ms([v["assd"] for v in val.values()]), ms([v["assd"] for v in fem_ref]), g, f,
             ms([v["points"] for v in fem.values()]), ms([v["assd"] for v in fem.values()]), ga, fa]))
