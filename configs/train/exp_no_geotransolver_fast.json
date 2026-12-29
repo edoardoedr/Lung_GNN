@@ -1,0 +1,6 @@
+{
+  "_comment": "Neural operators, phase C (NEURAL_OPERATORS_PLAN.md): GeoTransolver in exp_no_transolver_fast's place, the same sizes (hidden 128, blocks 6, heads 4, slices 32), data, loss, budget and frames (exp1_luna16's, data.cache.frames_from): against it, the geometry and global context (GALE cross-attention in every block) alone. Starting values, not tuned. Keys: configs/README.md",
+  "extends": "exp_no_transolver_fast.json",
+  "run_name": "exp_no_geotransolver_fast",
+  "model": {"type": "geotransolver", "params": {"hidden": 128, "blocks": 6, "heads": 4, "slices": 32}}
+}

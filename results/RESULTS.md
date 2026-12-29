@@ -39,6 +39,8 @@ patient's values in [PER_PATIENT.md](PER_PATIENT.md).
 | exp1_luna16 | MGN 128x15, 10 mm | IDC + LUNA16, ~480 patients | data | yes | 2.27 ± 0.68 | 4.25 ± 1.46 | 0.94 ± 0.25 | 1.74 ± 0.52 | 7.21 ± 2.15 (6.27) | 7.16 ± 1.82 (6.53) | 4.29 ± 1.47 | 1.79 ± 0.56 | 8.20 ± 2.77 (7.58) | 8.09 ± 2.49 (7.67) |
 | exp2_luna16 | MGN 128x15, 10 mm | IDC + LUNA16 | data + physics 0→0.1 | yes | 2.75 ± 0.69 | 4.53 ± 1.45 | 1.23 ± 0.26 | 2.03 ± 0.51 | 6.87 ± 2.14 (5.91) | 7.16 ± 1.82 (6.53) | 4.58 ± 1.44 | 2.05 ± 0.55 | 7.59 ± 2.68 (7.17), 15 of 16 reached | 7.97 ± 2.53 (7.52), the same 15 |
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | IDC + LUNA16 | data | yes | 1.93 ± 0.53 | 3.63 ± 1.41 | 0.93 ± 0.25 | 1.59 ± 0.44 | 7.34 ± 2.15 (6.55) | 7.16 ± 1.82 (6.53) | 3.64 ± 1.45 | 1.66 ± 0.54 | 8.02 ± 2.58 (7.34), 15 of 16 reached | 7.97 ± 2.53 (7.52), the same 15 |
+| exp1_fraction | MGN 128x15, 3.5 mm + trees | IDC + LUNA16 fraction (g4/g6/g8) | data | yes | 3.23 ± 0.84 | 5.60 ± 1.83 | 1.90 ± 0.45 | 2.89 ± 0.63 | 6.59 ± 2.08 (6.13) | 6.52 ± 1.39 (6.26) | 5.80 ± 2.24 | 3.03 ± 0.97 | 7.13 ± 2.52 (6.27), 14 of 16 reached | 7.02 ± 2.08 (6.78), the same 14 |
+| exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | IDC + LUNA16 fraction (g4/g6/g8) | data | yes | 2.85 ± 0.78 | 4.95 ± 1.41 | 1.95 ± 0.46 | 2.93 ± 0.56 | 7.08 ± 2.08 (6.29) | 6.52 ± 1.39 (6.26) | 5.23 ± 2.00 | 3.13 ± 0.97 | 7.62 ± 2.57 (6.99), 14 of 16 reached | 7.02 ± 2.08 (6.78), the same 14 |
 
 References, FEM against the real lungs on the same 12 patients (ASSD, mean (median)):
 
@@ -47,7 +49,7 @@ References, FEM against the real lungs on the same 12 patients (ASSD, mean (medi
 | fast (10 mm) | fitE_on003 6.92 (6.23) | loo_on003 7.16 (6.53) |
 | fraction 100x (3.5 mm + trees) | fitE_frac100 6.08 (5.89) | loo_frac100b 6.52 (6.26) |
 
-The networks at the fitted loads (same 12, GNN / FEM fitE_on003):
+The networks at the fitted loads (same 12, GNN / the FEM fit of its model: fitE_on003, fraction fitE_frac100):
 
 - exp1_lc10: 7.57 ± 2.32 (6.75) / 6.92 ± 1.88 (6.23)
 - exp1_lc20: 7.57 ± 2.00 (6.96) / 6.92 ± 1.88 (6.23)
@@ -60,6 +62,8 @@ The networks at the fitted loads (same 12, GNN / FEM fitE_on003):
 - exp1_luna16: 7.22 ± 2.21 (6.20) / 6.92 ± 1.88 (6.23)
 - exp2_luna16: 6.87 ± 2.23 (5.73) / 6.92 ± 1.88 (6.23)
 - exp_no_transolver_fast: 7.20 ± 2.19 (6.19) / 6.92 ± 1.88 (6.23)
+- exp1_fraction: 6.75 ± 2.21 (6.57) / 6.08 ± 1.25 (5.89)
+- exp_no_transolver_fraction: 6.83 ± 1.84 (6.41) / 6.08 ± 1.25 (5.89)
 <!-- /final-table -->
 
 The target of phase 2: a fraction network near loo_frac100b 6.52.
@@ -142,6 +146,22 @@ d948072 → **49715ca**, the smoke test, then the training (log `$G/runs/exp1_fr
     average (exp1_luna16 on its 10 mm frames: 0.32 per frame, 180 / 1800 frames). The 3.5 mm meshes have many more
     tets, so the counts are not directly comparable, but the fraction of frames with an inversion (50 % vs 10 %) is.
     The case for an admissibility term (or the physics) at 3.5 mm.
+- **Test set** (hub job `fraction_test_20261229`, commit 45b8364, all exit 0; `results_fraction_v1.csv`, in the final
+  table and in PER_PATIENT.md's fraction tables):
+  - The test runs `gen_cohort_fraction_v1` (2026-12-29 08:35-12:02 UTC, 12 workers beside the Transolver training):
+    320 runs, 277 ok, **43 solver failures (13.4 %)**, 2993 frames; 94 runs/h; solve p5/50/95 74 / 199 / 753 s (max
+    1747); volume ratio p5/50/95 0.23 / 0.57 / 0.87, J_min 0.11 / 0.29 / 0.68. Failures spread over q0 (5-30 % per
+    bin); the most on patient_2 (8), karl17 (5), karl10 (4), patient_10 (4).
+  - `cohort_fem_fraction_v1` (2993 frames): **5.71 mm**, p95 14.89, max 96.01, rel 0.51, ASSD 2.99, collapse % 3.42,
+    inverted 1151.55 per frame, **1696 / 2993 frames with inversions**; HD 5.51, CZ 6.39. Against the 10 mm networks
+    on their test runs (exp1_luna16 4.29): a harder task (larger displacements: rel 0.51 vs 0.25), the same
+    validation-to-test gap (3.20 → 5.71, x1.8; exp1_luna16 2.27 → 4.29, x1.9).
+  - `cohort_real_fit_fraction_v1` (fitE_frac100's loads, 16): ASSD **7.91** (HD 7.19, CZ 10.06), the FEM fit 6.72
+    (HD 6.41, CZ 7.64); cohort 12: 6.75 vs 6.08.
+  - `cohort_real_fraction_v1` (loo_frac100b's E, q0 searched): 14 (karl10, patient_2: no loo_frac100b), ASSD **7.13**
+    vs loo_frac100b 7.02 (HD 7.11 / 6.98, CZ 7.22 / 7.18); cohort 12: **6.59 vs 6.52**. As a prediction the fraction
+    surrogate equals its FEM, and both are below every 10 mm network and the fast FEM on the same 12 (7.21, 7.16):
+    the trees' gain (lung_collapse's 7.17 → 6.52) survives the surrogate.
 
 ### exp2_fraction (data + physics, fraction model, gen_fraction_v1; 2026-12-29)
 
@@ -159,6 +179,49 @@ Hub job `exp2_fraction_queue_20261228b` (queued 2026-12-28 17:19 UTC): waited fo
 - `residual_mm` nan while the term is finite (10.35): `losses/physics.py:68` logs nan for a batch whose 4 graphs
   are all skipped, and the epoch's mean takes it (a logging artifact, the loss is right; a nanmean would fix it).
   Such batches get no physics at all.
+- **Training** (the user, 2026-12-29: full length; hub job `exp2_fraction_20261229`, started 12:02:37 UTC at commit
+  0cb0370 after the test runs, beside the Transolver training): epoch 0 step_s 2.95, epoch 1 **4.87** (the test-set
+  evaluations beside it), gpu_peak 29-32 GB, reserved 56.5; 40.6 min / epoch, ETA ~66 h (13:47 UTC read).
+
+### exp1_admissible_fraction (data + admissibility, fraction model; 2026-12-29)
+
+`configs/train/exp1_admissible_fraction.json` (exp1_admissible's loss at 3.5 mm). Hub job
+`exp1_admissible_fraction_20261229`, commit 0cb0370: started 12:04:20 UTC beside exp2_fraction, the Transolver
+training and the evaluation `cohort_fem_fraction_v1` (not counted in the memory estimate), **CUDA out of memory at
+12:06** (exit 1, before epoch 0): the GPU held the Transolver 13.4 GB, the evaluation 15.7, exp2_fraction 37.6, this
+run 12.4. Not relaunched (the user decides): exp2_fraction keeps ~38-56 GB for its whole run.
+- **Second attempt** (the user: after the Transolver; hub job `exp1_admissible_fraction_20261229c`, commit 0cb0370,
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`): started 16:22 UTC with only exp2_fraction on the GPU (59 GB
+  in use), **CUDA out of memory at 16:24** (exit 1): exp2_fraction held 57.75 GB (its caching allocator keeps its
+  reserved 56-57 GB, not its 29-35 GB peak), this run 20.98. The four `*_adm_v1` evaluations then failed (no
+  checkpoint). The two do not fit together while exp2_fraction runs as it was started.
+
+### Transolver fraction (`exp_no_transolver_fraction`, 3.5 mm; 2026-12-29)
+
+`configs/train/exp_no_transolver_fraction.json` (the model of exp_no_transolver_fast, exp1_fraction's loss, budget and
+validation frames). Hub job `transolver_fraction_20261229`, commit 45b8364.
+
+- Smoke (08:33-08:35 UTC, nearly alone on the GPU): exit 0, **step_s 0.238**, transolver 1157595 parameters.
+- Training from 08:35 UTC: step_s 2.54 beside the 12 FEM workers of the test generation (21 min / epoch), **0.31**
+  after it (beside exp2_fraction); gpu_peak 7-8 GB. 13:47 UTC: epoch 46 / 100, 6.4 min / epoch, ETA 5:44; **val
+  3.09 mm, p95 7.3 (epoch 44)**: already below exp1_fraction's final 3.20 / 7.6 (epoch 99).
+- **Finished** 2026-12-29 16:11 UTC (100 / 100, exit 0; 7.6 h, ~0.31 s / step after the test generation): val best =
+  last **2.83 mm, p95 6.5 (epoch 99)**.
+- **Evaluations** (hub job `exp1_admissible_fraction_20261229c`, 16:13-16:22 UTC, commit 0cb0370, all exit 0;
+  `results_fraction_transolver_v1.csv`, in the final table and PER_PATIENT.md):
+  - `val_fraction_transolver_v1` (1000 frames [de0cf8adcd]): **2.83 mm**, p95 6.46, max 93.84, rel 0.34, ASSD 1.94,
+    collapse % 2.07, **inverted 102.36 per frame, 447 / 1000 frames** (exp1_fraction 3.20 / 7.58 / 1.89 / 1.85 /
+    477.16 / 498); nsclc_rg 3.26, spie_aapm 2.63.
+  - `cohort_fem_fraction_transolver_v1` (2993 frames): **5.14 mm**, p95 12.49, max 79.61, ASSD 3.08, collapse % 3.01,
+    inverted 111.76, 1440 / 2993 frames (exp1_fraction 5.71 / 14.89 / 2.99 / 3.42 / 1151.55 / 1696); HD 4.96, CZ 5.74.
+  - `cohort_real_fit_fraction_transolver_v1` (16): ASSD **8.33** (HD 7.45, CZ 10.96), FEM fitE_frac100 6.72;
+    cohort 12 6.83 vs exp1_fraction 6.75.
+  - `cohort_real_fraction_transolver_v1` (14): ASSD **7.62** vs loo_frac100b 7.02 (exp1_fraction 7.13); cohort 12
+    7.08 vs exp1_fraction 6.59, FEM 6.52.
+  - Reading: as at 10 mm the operator is better against the FEM (val −12 %, cohort −10 %, p95 −15 %) and inverts
+    ~4-10x fewer tets per frame (the fraction of frames with an inversion barely moves: 45 vs 50 %); against the
+    real lungs it is 0.5 mm worse than the MGN as a prediction (cohort 12: 7.08 vs 6.59), equal at the fitted
+    loads: its gain against the FEM does not carry to the real lungs.
 
 ### Transolver (neural operators, phase B / stages 0-1, gen_v1 10 mm; 2026-12-28/29)
 

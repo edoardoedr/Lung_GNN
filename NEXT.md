@@ -13,8 +13,8 @@ PER_PATIENT.md.
 
 | | MGN data | MGN + physics | MGN + admissibility | Transolver | GeoTransolver | GINO |
 |---|---|---|---|---|---|---|
-| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | to write | to write |
-| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction (training) | to write | to write |
+| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | to write |
+| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | to write |
 
 ## Done
 
@@ -45,20 +45,35 @@ PER_PATIENT.md.
 
 ## To do (in order)
 
-- [ ] The running jobs (RUNBOOK.md 1), then their CSVs: `results_tables.py` needs fraction tables of their own (the
-      FEM reference of a fraction run is `loo_frac100b` / `fitE_frac100`, not `loo_on003` / `fitE_on003`: one
-      `FEM` column per model) before the fraction runs go into `runs.json`.
-- [ ] The inverted tets at 3.5 mm: read exp2_fraction, exp1_admissible_fraction and the Transolver against
-      exp1_fraction (498 / 1000 frames with inversions).
+Running (RUNBOOK.md 1):
+
+- [ ] exp2_fraction (MGN + physics, 3.5 mm): ~58 h from 2026-12-29 18:00 UTC, then the 4f evaluations
+      (`val_fraction_v2`, `cohort_*_fraction_v2`) → CSV → tables.
+- [ ] exp1_admissible_fraction (MGN + admissibility, 3.5 mm): queued after exp2_fraction (~17 h), then its four
+      evaluations → CSV → tables.
+
+Then:
+
+- [ ] Read the 3.5 mm MGN row (data / physics / admissibility) and the inverted tets: which loss keeps the mesh
+      admissible at 3.5 mm (exp1_fraction 57 % of the test frames, the Transolver 48 %).
 - [ ] exp1_admissible_luna16 (proposed): the 10 mm admissibility row on the same data as the others (exp1_adm_v1 is
-      IDC only).
-- [ ] Phase C, GeoTransolver (same batching as Transolver, `ragged.per_graph`), 10 mm then 3.5 mm.
+      IDC only; ~4 h at 10 mm).
+- [ ] Phase C, GeoTransolver (same batching as Transolver, `ragged.per_graph`): code and tests on the Mac ✅
+      (2026-12-29: `models/geotransolver.py`, stand-in in `tests/test_models.py`; the raw PhysicsNeMo 2.3.0 class
+      checked on the server's CPU, with and without local features); contract test and smoke on the server, then
+      10 mm and 3.5 mm trainings with their four evaluations each (job F, RUNBOOK.md). Later: local features
+      (`local_features`, coordinates-only geometry), the geometry context from the surface nodes only.
 - [ ] Phase D, GINO (neuraloperator 2.0.0): without Open3D its neighbour search is a dense distance matrix (32^3
       grid points x 58k nodes: ~8 GB each of several copies at 3.5 mm), so the pairs should come from the regular
       grid; its reduction is torch_scatter's `segment_csr` (check that it runs on the server's GPU); the latent box:
-      karl04 is 331 mm high.
+      karl04 is 331 mm high. Then the same 10 mm / 3.5 mm trainings and evaluations.
 - [ ] Stage 2: the best operator with physics (PINO); learning curve per architecture; phase E (DeepONet) optional.
+- [ ] Why the operators gain against the FEM but not against the real lungs (Transolver 3.5 mm: −10 % vs FEM,
+      +0.5 mm vs real as a prediction): per patient (PER_PATIENT.md), the q0 search (collapse gap), CZ vs HD.
 - [ ] `export_model.py` for the operators (today PhysicsNeMo MGN → plain torch only: 3D Slicer).
+- [ ] Paper: the final table split by mesh (10 mm / 3.5 mm) and network, the per-patient tables, the ablations.
+- [ ] GPU planning: two 3.5 mm trainings do not fit beside exp2_fraction (its allocator keeps ~57 GB); the next
+      parallel runs start with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` from the first epoch.
 
 ## Open decisions (user)
 

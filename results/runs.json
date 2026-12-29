@@ -1,11 +1,13 @@
 {
-  "_comment": "Input of scripts/results_tables.py: the result CSVs pasted by the user (collect_results.py, kept in results/csv/), read in this order (a later file replaces an earlier one for the same run and evaluation kind), the runs of the final table (in table order) and the reference patients / FEM references of the cohort. Add a new CSV to files and a new run to runs (net: the network and mesh, default MGN 128x15, 10 mm), then run the script.",
+  "_comment": "Input of scripts/results_tables.py: the result CSVs pasted by the user (collect_results.py, kept in results/csv/), read in this order (a later file replaces an earlier one for the same run and evaluation kind), the runs of the final table (in table order) and the reference patients / FEM references of the cohort. Add a new CSV to files and a new run to runs (net: the network and mesh, default MGN 128x15, 10 mm; model: fast (default) or fraction, the FEM reference), then run the script.",
   "files": [
     "csv/results_v2.csv",
     "csv/results_v2_exp3.csv",
     "csv/results_luna16.csv",
     "csv/results_v3.csv",
-    "csv/results_transolver_v1.csv"
+    "csv/results_transolver_v1.csv",
+    "csv/results_fraction_v1.csv",
+    "csv/results_fraction_transolver_v1.csv"
   ],
   "reference_lungs": [
     "cohort_karl01", "cohort_karl02", "cohort_karl04", "cohort_karl06", "cohort_karl08", "cohort_karl17",
@@ -28,6 +30,10 @@
     {"run": "exp1_luna16", "data": "IDC + LUNA16, ~480 patients", "loss": "data", "mirror": "yes"},
     {"run": "exp2_luna16", "data": "IDC + LUNA16", "loss": "data + physics 0→0.1", "mirror": "yes"},
     {"run": "exp_no_transolver_fast", "net": "Transolver 128x6, 10 mm", "data": "IDC + LUNA16", "loss": "data",
-     "mirror": "yes"}
+     "mirror": "yes"},
+    {"run": "exp1_fraction", "model": "fraction", "net": "MGN 128x15, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)",
+     "loss": "data", "mirror": "yes"},
+    {"run": "exp_no_transolver_fraction", "model": "fraction", "net": "Transolver 128x6, 3.5 mm + trees",
+     "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"}
   ]
 }

@@ -26,7 +26,7 @@ from eurelaps_gnn.training import checkpoint
 SMALL = dict(hidden=16, blocks=2, heads=2, slices=8)
 
 
-# ---- a stand-in for PhysicsNeMo's Transolver, only where PhysicsNeMo is missing ----
+# ---- stand-ins for PhysicsNeMo's Transolver and GeoTransolver, only where PhysicsNeMo is missing ----
 class _StandIn(torch.nn.Module):
     """The arguments of physicsnemo 2.3.0's Transolver (another one is a TypeError), a much simpler network."""
 
@@ -44,19 +44,57 @@ class _StandIn(torch.nn.Module):
         return self.b(torch.cat([h, h.mean(1, keepdim=True).expand_as(h)], -1))
 
 
-def _build(name, spec, norm):
+class _GeoStandIn(torch.nn.Module):
+    """The arguments of physicsnemo 2.3.0's GeoTransolver, a much simpler network: the geometry pooled over the
+    nodes and the global token reach every node (as its context does)."""
+
+    def __init__(self, functional_dim, out_dim, geometry_dim=None, global_dim=None, n_layers=4, n_hidden=256,
+                 dropout=0.0, n_head=8, act="gelu", mlp_ratio=4, slice_num=32, use_te=True, time_input=False,
+                 plus=False, include_local_features=False, radii=None, neighbors_in_radius=None, n_hidden_local=32,
+                 structured_shape=None, attention_type="GALE", concrete_dropout=False, state_mixing_mode="weighted",
+                 activation_checkpointing=False, checkpointing_ratio=1.0,
+                 activation_checkpointing_components=("blocks",)):
+        super().__init__()
+        assert not use_te and isinstance(activation_checkpointing, bool) and structured_shape is None
+        assert not include_local_features or geometry_dim == 3
+        assert len(radii) == len(neighbors_in_radius) and n_hidden % n_head == 0
+        self.dims = geometry_dim, global_dim
+        self.a = torch.nn.Linear(functional_dim, n_hidden)
+        self.g = torch.nn.Linear(geometry_dim, n_hidden)
+        self.c = torch.nn.Linear(global_dim, n_hidden) if global_dim else None
+        self.b = torch.nn.Linear(2 * n_hidden, out_dim)
+
+    def forward(self, local_embedding, local_positions=None, global_embedding=None, geometry=None, time=None):
+        B, N, _ = local_embedding.shape
+        assert time is None and geometry.shape == (B, N, self.dims[0])
+        assert (global_embedding is None) == (self.dims[1] is None)
+        h = torch.tanh(self.a(local_embedding))
+        ctx = torch.tanh(self.g(geometry)).mean(1, keepdim=True)
+        if global_embedding is not None:
+            assert global_embedding.shape == (B, 1, self.dims[1])
+            ctx = ctx + torch.tanh(self.c(global_embedding))
+        return self.b(torch.cat([h, (h.mean(1, keepdim=True) + ctx).expand_as(h)], -1))
+
+
+STAND_INS = {"transolver": ("transolver", "Transolver", _StandIn),
+             "geotransolver": ("geotransolver", "GeoTransolver", _GeoStandIn)}
+
+
+def _build(name, spec, norm, **extra):
     """The model, small; (None, why) if its library is missing or it is not written."""
     params = {k: v for k, v in SMALL.items() if k in MODELS.get(name).Params.__dataclass_fields__}
+    params.update(extra)
     torch.manual_seed(0)
     try:
         return build_model(dict(type=name, params=params), spec, norm), None
     except (ImportError, NotImplementedError) as e:
         why = type(e).__name__
-    if name != "transolver":
+    if name not in STAND_INS:
         return None, why
+    sub, cls_name, cls = STAND_INS[name]
     mods = {"physicsnemo": types.ModuleType("physicsnemo"), "physicsnemo.models": types.ModuleType("models"),
-            "physicsnemo.models.transolver": types.ModuleType("transolver")}
-    mods["physicsnemo.models.transolver"].Transolver = _StandIn
+            "physicsnemo.models." + sub: types.ModuleType(sub)}
+    setattr(mods["physicsnemo.models." + sub], cls_name, cls)
     sys.modules.update(mods)
     try:
         return build_model(dict(type=name, params=params), spec, norm), why
@@ -259,6 +297,34 @@ def test_prediction_is_the_trainings():
             u = sur.predict(store[info.key], [info.load, info.load])
             assert all(float((torch.as_tensor(x) - w).abs().max()) < 1e-4 for x in u), name
     return _report(done, skipped)
+
+
+def test_geotransolver_inputs():
+    """GeoTransolver's wrapper: the geometry context = coordinates + the spec's static channels (the right columns of
+    x), the globals as one token; its variants build and run; impossible settings refused."""
+    from eurelaps_gnn.models.geotransolver import GEOMETRY, channels
+    b, spec, norm = _batch(2)
+    cols = channels(spec, GEOMETRY)
+    names = [n for n in spec.node for _ in range(features.NODE_DIMS[n])]
+    assert [names[i] for i in cols] == [n for n in names if n in GEOMETRY] and len(cols) == 3 + 3 + 1 + 1 + 3 + 1
+    runs = []
+    for extra in ({}, dict(geometry_channels=False), dict(global_context=False),
+                  dict(geometry_channels=False, local_features=True, local_hidden=8)):
+        m, why = _build("geotransolver", spec, norm, **extra)
+        if m is None:
+            return "not run (%s)" % why
+        U = m(b)
+        assert U.shape == (b.x.shape[0], 3) and torch.isfinite(U).all(), extra
+        runs.append("stand-in" if why else "physicsnemo")
+    P = MODELS.get("geotransolver").Params
+    for bad in (dict(local_features=True), dict(attention="other"), dict(local_radii_mm=[5.0]),
+                dict(hidden=16, heads=3)):
+        try:
+            P(**bad)
+            raise AssertionError("accepted %s" % bad)
+        except ValueError:
+            pass
+    return "4 variants on %s" % runs[0]
 
 
 if __name__ == "__main__":

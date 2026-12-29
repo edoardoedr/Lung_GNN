@@ -1,0 +1,6 @@
+{
+  "_comment": "GeoTransolver on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): exp_no_transolver_fraction's data, loss, split, budget and validation frames, the model of exp_no_geotransolver_fast. Against exp_no_transolver_fraction: the geometry and global context at 3.5 mm (the stiffness is in the geometry context too). Keys: configs/README.md",
+  "extends": "exp_no_transolver_fraction.json",
+  "run_name": "exp_no_geotransolver_fraction",
+  "model": {"type": "geotransolver", "params": {"hidden": 128, "blocks": 6, "heads": 4, "slices": 32}}
+}
