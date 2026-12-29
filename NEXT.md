@@ -80,9 +80,10 @@ Commands: [RUNBOOK.md](RUNBOOK.md) phase 2.
       (`train/base_fraction.json`: `lungs_fraction/*`, features v2, batch_graphs 1-2, the validation patients of
       exp1_v1 by `split.val_from`); or multi-fidelity (pretrain at 10 mm, fine-tune on few 3.5 mm runs; features
       v2 on the 10 mm lungs = zero stiffness).
-- [ ] Prediction and evaluation of a fraction surrogate: `inference/predict.py` refuses `model` (pass "fraction"
-      to eurelaps_lung's configure, the training mesh 3.5 mm), `cohort_real` against `loo_frac100b` /
-      `fitE_frac100` and the rule `rules_fraction.json`.
+- [x] Prediction and evaluation of a fraction surrogate (2026-12-29): the model of the lung's config passed to
+      eurelaps_lung's configure (`tests/test_fraction.py::test_predict_fraction`); `cohort_real_fraction.json`
+      (loo_frac100b), `cohort_real_fit_fraction.json` (fitE_frac100), `cohort_fem_fraction.json`
+      (gen_cohort_fraction_v1). To run: RUNBOOK.md section 4.
 - [ ] Graphs 20-50x larger: BiStride (raises now) or a neural operator if MGN's reach (15 blocks ~ 50 mm at
       3.5 mm) or memory is the limit.
 

@@ -45,6 +45,8 @@ def main(argv=None):
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--params", metavar="FILE", help="rule file of lung_collapse's main_calibrate.py")
     src.add_argument("--from-fit", metavar="RUN", help="physics of this patient's fit run (output_dir/runs/RUN)")
+    ap.add_argument("--model", choices=("fast", "fraction"),
+                    help="eurelaps_lung's model (default: the config's own); fraction needs a surrogate trained on it")
     ap.add_argument("--run", default="predict_gnn", help="run name (output_dir/runs/<run>)")
     ap.add_argument("--frames", type=int, help="collapse sequence frames (0 = none; default: the config's)")
     ap.add_argument("--steps", nargs="+", choices=("ct", "geometry", "hilum", "fem_setup"),
@@ -66,7 +68,7 @@ def main(argv=None):
     from eurelaps_gnn.inference.predict import run
     try:
         s = run(a.config, a.gnn, collapse=collapse, p0=a.p0, E=a.E, frames=a.frames, run_name=a.run, device=a.device,
-                checkpoint=a.checkpoint, params=a.params, from_fit=a.from_fit, steps=a.steps,
+                checkpoint=a.checkpoint, model=a.model, params=a.params, from_fit=a.from_fit, steps=a.steps,
                 overrides=a.set, emphysema=None if a.emphysema is None else a.emphysema == "yes",
                 ct_density=a.ct_density, ct_emphysema=a.ct_emphysema,
                 structures={k: getattr(a, k) for k in STRUCTURES if getattr(a, k)})

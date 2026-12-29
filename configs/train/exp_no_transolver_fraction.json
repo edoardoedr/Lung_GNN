@@ -1,0 +1,6 @@
+{
+  "_comment": "Neural operators on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): Transolver with exp1_fraction's data loss, lungs, split, budget and validation frames (the generation gen_fraction_v1 is complete: the same runs), the model of exp_no_transolver_fast (1.93 mm against the MGN's 2.27 at 10 mm, 2026-12-29). Against exp1_fraction: Transolver vs MeshGraphNet at 3.5 mm. Keys: configs/README.md",
+  "extends": "exp1_fraction.json",
+  "run_name": "exp_no_transolver_fraction",
+  "model": {"type": "transolver", "params": {"hidden": 128, "blocks": 6, "heads": 4, "slices": 32}}
+}

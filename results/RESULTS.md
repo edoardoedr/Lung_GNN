@@ -123,6 +123,65 @@ d948072 → **49715ca**, the smoke test, then the training (log `$G/runs/exp1_fr
   frames): 2026-12-28 17:12 UTC at epoch 73 / 100, **10.2 min / epoch** (step_s 1.19-1.22, gpu_peak 34-35 GB),
   ETA 4:36. Val best so far **3.26 mm, p95 7.8, max 15.1 (epoch 69)**; train/total 0.21. Not comparable with the
   gen_v1 runs (other lungs: 3.5 mm meshes with trees, another law, larger displacements: out_scale ~10 mm).
+- **Finished** 2026-12-28 21:45 UTC (100 / 100, ~10.2 min / epoch, ~17 h): epoch 99 train/total 0.209, **val 3.20 mm,
+  p95 7.58, max 15.3** (best = last, epoch 99: still going down slowly).
+- **Evaluation `val_fraction_v1`** (`val.json`, hub job `queue_eval_transolver_20261228`, 21:45-21:47 UTC, exit 0;
+  `$G/eval/val_fraction_v1`), best checkpoint, 1000 frames [de0cf8adcd]:
+
+| Group | Frames | err mean | p95 | max | rel | ASSD | coll.% abs | inverted | <phi | frames inv. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| all | 1000 | 3.20 | 7.58 | 63.85 | 0.34 | 1.89 | 1.85 | 477.16 | 3726.64 | 498 |
+| nsclc_rg | 318 | 3.52 | 8.08 | 50.00 | 0.32 | 2.18 | 2.35 | 714.62 | 4094.54 | 179 |
+| spie_aapm | 682 | 3.06 | 7.15 | 63.85 | 0.35 | 1.75 | 1.62 | 366.44 | 3555.09 | 319 |
+
+  - Collapse % error 1.85 (exp1_luna16: 0.74) and ASSD 1.89 mm (0.94): the 3.5 mm fraction task is harder, the
+    displacements larger.
+  - **Admissibility is the problem at 3.5 mm**: half the frames (498 / 1000) have inverted tets, 477 per frame on
+    average (exp1_luna16 on its 10 mm frames: 0.32 per frame, 180 / 1800 frames). The 3.5 mm meshes have many more
+    tets, so the counts are not directly comparable, but the fraction of frames with an inversion (50 % vs 10 %) is.
+    The case for an admissibility term (or the physics) at 3.5 mm.
+
+### exp2_fraction (data + physics, fraction model, gen_fraction_v1; 2026-12-29)
+
+Hub job `exp2_fraction_queue_20261228b` (queued 2026-12-28 17:19 UTC): waited for section 3's job, `git pull`
+49715ca → **0b3bd7a** (adds `configs/train/exp2_fraction.json`), the smoke test, then the gate.
+
+- **Smoke test** `exp2_fraction_smoke` (01:49-01:54 UTC, alone on the GPU): 1 epoch x 50 steps x 4 graphs, physics
+  weight forced to 0.1, exit 0. Same split and validation frames as exp1_fraction (2766 / 54, [26361d31e6]); same
+  out_scale_mm. **step_s 3.78** (exp1_fraction 1.06 in its smoke, 1.2 in the training: physics ~3.2x the step),
+  gpu_peak 30.5 GB (reserved 72.4), epoch 189 s. train/data_mse 2.27, train/physics_residual 10.35,
+  `residual_mm` **nan**, skipped_graphs 1.02 per batch = **skipped_fraction 0.255** (graphs with a tet at J ≤ 1e-6:
+  no residual; untrained model, to watch in a training).
+- **Gate stopped it**: step_s 3.78 > 3.0 s, the training (100 x 500 steps) would take ~32 min / epoch, ~55 h. Not
+  started: the user decides (full length, a shorter budget, or the admissibility term instead).
+- `residual_mm` nan while the term is finite (10.35): `losses/physics.py:68` logs nan for a batch whose 4 graphs
+  are all skipped, and the epoch's mean takes it (a logging artifact, the loss is right; a nanmean would fix it).
+  Such batches get no physics at all.
+
+### Transolver (neural operators, phase B / stages 0-1, gen_v1 10 mm; 2026-12-28/29)
+
+Hub job `queue_eval_transolver_20261228` (queued 2026-12-28 17:15 UTC, commit **49715ca**, exit 0), after
+exp1_fraction's end and its evaluation.
+
+- **3a Contract test** (21:47-22:01 UTC, `GNN_TEST_DEVICE=cuda`, karl04 HD): **7 passed, 0 failed, 0 skipped**;
+  checked `mgn_physicsnemo, mgn_torch, transolver` (no stand-in; bistride not run, NotImplementedError). Batch vs
+  alone 5e-07 mm. `check_env.py`: 0 failed; MGN 16 graphs x 1200 nodes 0.234 s / step, peak 16.4 GB, 2.34 M
+  parameters. Transolver 0.016 s / graph at 1200 nodes (peak 0.1 GB), 0.049 s at 14700 nodes (0.9 GB), 0.184 s at
+  58000 nodes (3.3 GB); checkpointed 0.027 / 0.071 / 0.264 s, peak 0.0 / 0.3 / 0.9 GB.
+- **3b Frame set** of exp1_luna16 (22:01 UTC): `$G/frames/exp1_luna16.json`, validation 1800 frames of 18 lungs
+  [gen_v1, **e8881fa945**, a1fbe7e10c2a]. `val_frames_check` (the MGN on it): **2.27 mm** mean, p95 5.30, max 41.90,
+  1800 frames [e8881fa945]: the published value; old checkpoints and frames read as before. nsclc_rg 2.26, spie_aapm
+  2.28.
+- **3c Smoke** `smoke_transolver` (22:02-22:04 UTC): 1 epoch x 50 steps then a resume to 2, both exit 0. Split 966
+  lungs → 948 / 18, train 52450 runs [4821e75c9e], val 1800 frames [e8881fa945]; transolver 1157339 parameters;
+  **step_s 0.29 / 0.28**, gpu_peak 0.87 GB; val 8.55 → 8.17 mm. Its evaluation (max_frames 200, [dbefcdc515]):
+  8.34 mm, p95 20.0, exit 0.
+- **3d `exp_no_transolver_fast`** (22:04 UTC → 01:44 UTC 2026-12-29, 100 epochs x 500 steps x 16 graphs,
+  exp1_luna16's budget, log `$G/runs/exp_no_transolver_fast.log`, exit 0): **2.2 min / epoch** (step_s 0.26,
+  gpu_peak 1.2 GB), **val best 1.93 mm, p95 4.23, max 13.9 (epoch 94)**, last 1.94 (p95 4.21). Same validation
+  frames as exp1_luna16 [e8881fa945]: **−0.34 mm (−15 %) and p95 −1.1 against the MGN's 2.27 / 5.30**, at half its
+  parameters and ~1/20 of its GPU memory. Inverted tets 0.44 per frame (validation metric; MGN 0.32 in its
+  evaluation). Not yet through `main_evaluate` (val.json, cohort): to do before it goes into the final table.
 
 2026-12-15 14:55 and 21:44, `train_status.py`:
 

@@ -1,0 +1,17 @@
+{
+  "_comment": "The fraction surrogates against the REAL collapsed lungs as a prediction (cohort_real.json for the fraction model): each patient's collapse % (target), E of the FEM's leave-one-out fraction run loo_frac100b (the rule fitted without that patient; 14 / 16: karl10 and patient_2 have none, they fail and are counted), q0 searched by the network; the model is the test lung's own (fraction). Beside: loo_frac100b and fitE_frac100. Predictions in each patient's output_dir/runs/gnn_<name>_<run>/. No cache needed.",
+  "extends": "cohort_fem_fraction.json",
+  "against": "real",
+  "name": "cohort_real_fraction_v1",
+  "real": {
+    "collapse": "target",
+    "from_fit": "loo_frac100b",
+    "params": null,
+    "overrides": [],
+    "run_name": null,
+    "fem_runs": [
+      "loo_frac100b",
+      "fitE_frac100"
+    ]
+  }
+}

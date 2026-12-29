@@ -79,6 +79,8 @@ python scripts/eval_frames.py /home/jovyan/Dataset_Lungs/GNN/runs/<run_name> [--
 python main_generate.py --config configs/generate.json --lungs '/home/jovyan/Dataset_Lungs/GNN/lungs_test/*' \
     --cache /home/jovyan/Dataset_Lungs/GNN/cache_test --generation gen_cohort_v1 --target 20 --workers 4 --device cuda
 python main_evaluate.py --config configs/evaluate/cohort_fem.json [--set runs='["/home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1"]']
+#    the fraction model: lungs_test_fraction, generation gen_cohort_fraction_v1 (configs/generate_fraction.json),
+#    configs/evaluate/cohort_fem_fraction.json; against the real lungs cohort_real{,_fit}_fraction.json
 #    against the real collapsed lungs: each patient predicted (main_predict's way) and compared with its real lung,
 #    the FEM's own runs of the patient (loo_on003, fitE_on003) beside; no cache needed
 python main_evaluate.py --config configs/evaluate/cohort_real.json        # prediction: real collapse %, E of loo_on003
@@ -92,6 +94,7 @@ python scripts/export_model.py /home/jovyan/Dataset_Lungs/GNN/runs/exp1_v1 [--ch
                                     # -> runs/exp1_v1/export/exp1_v1_best.pt: plain torch + training ranges (3D Slicer)
 python main_predict.py --gnn runs/exp1_v1/export/exp1_v1_best.pt --config <patient>.json --collapse 40 [--frames 30]
 python main_predict.py --gnn <model> --config <patient>.json --p0 300 --E 1300 [--set 'physics.gravity=...']
+                                    # --model fast | fraction (default: the config's own; fraction: a surrogate trained on it)
 ```
 
 ### Prediction

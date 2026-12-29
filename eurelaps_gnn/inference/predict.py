@@ -180,17 +180,18 @@ def run(config, surrogate, collapse=None, p0=None, E=None, frames=None, run_name
     rebuilding a missing or mismatching one: the evaluation on lungs whose setup is someone else's data).
     Only the prediction: the comparisons are main_evaluate.py's. Returns the summary."""
     fem_predict = require_eurelaps_lung()
-    if kw.get("model") not in (None, "fast"):
-        raise ValueError("the surrogate is of eurelaps_lung's fast model only")
-    kw.pop("model", None)
     sur = surrogate if isinstance(surrogate, Surrogate) else Surrogate.load(surrogate, device, checkpoint)
+    model = lung_model(config, kw.pop("model", None), kw.get("base_dir"))
+    check_surrogate_model(sur, model)
     kw["overrides"] = list(kw.get("overrides") or []) + mesh_overrides(sur)
     if not rebuild:
-        why = setup_change(config, kw["overrides"], kw.get("base_dir"))
+        st = dict(kw.get("structures") or {}, **({"tumour": kw["tumour"]} if kw.get("tumour") else {}))
+        pre = fem_predict.structure_overrides(st, model, kw.get("materials"))      # as configure puts them
+        why = setup_change(config, pre + kw["overrides"], kw.get("base_dir"))
         if why:
             raise ValueError("%s: its setup would be rebuilt (%s); not with rebuild=False" % (config, why))
     cfg, how = fem_predict.configure(config, collapse=collapse, p0=p0, E=E, frames=frames, run_name=run_name,
-                                     log_name=log_name, **kw)
+                                     log_name=log_name, model=model, **kw)
     forward(cfg, sur)
     return fem_predict.finish(cfg, how)
 
@@ -206,6 +207,30 @@ def require_eurelaps_lung():
                           "finish, 2026-12-15) and reinstall it in this environment"
                           % (getattr(eurelaps_lung, "__version__", "?"), eurelaps_lung.__file__, ", ".join(missing)))
     return fem_predict
+
+
+def lung_model(config, model=None, base_dir=None):
+    """The eurelaps_lung model of a prediction (its predict.MODEL_PRESETS): `model` as given, or (None) the lung
+    config's own (a lung prepared with the fraction model says so in its lung.json: the evaluation passes none).
+    The GNN covers fast and fraction (data/static.require_supported)."""
+    from eurelaps_lung import predict as fem_predict
+    if model is None:
+        from eurelaps_lung.config import load_config
+        from ..data.static import model_of
+        model = model_of(load_config(config, [], base_dir=base_dir))
+    model = fem_predict.model_name(model)
+    if model not in ("fast", "fraction"):
+        raise ValueError("model %s: the surrogate covers eurelaps_lung's fast and fraction models only" % model)
+    return model
+
+
+def check_surrogate_model(surrogate, model):
+    """A fraction prediction needs a surrogate that sees the trees (the stiffness features of spec v2): one without
+    them would predict the lung alone. A surrogate with them on a fast lung sees zero stiffness (allowed: v2 on
+    lungs without trees is the lung alone)."""
+    if model == "fraction" and "stiffness" not in surrogate.spec.node:
+        raise ValueError("model fraction: the surrogate has no stiffness features (features %s): it was trained "
+                         "on the fast model" % surrogate.spec.id)
 
 
 def setup_change(config, overrides, base_dir=None):

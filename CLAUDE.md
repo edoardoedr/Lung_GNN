@@ -195,9 +195,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   (user, 2026-12-17): VeScan trees cut at 4, 6, 8 generations (`*_fraction_g4.json`, `*_fraction.json` = g6,
   `*_fraction_g8.json`), spanning the cohort fits' tree volume (1.6-6.4 % of the lung); `DatasetConfig.variant` goes
   into the lung ids (`..._<side>_g6`), not into patient_id (same split; `split.val_from` accepts an earlier split's
-  lung id + `_<variant>`). The cohort's fraction lungs take the fits' trees (`trees_inflated_fitE_v4`). To do
-  (NEXT.md): prediction with a fraction surrogate (`inference/predict.py` refuses `model`), evaluation against
-  `fitE_frac100` / `loo_frac100b`.
+  lung id + `_<variant>`). The cohort's fraction lungs take the fits' trees (`trees_inflated_fitE_v4`). Prediction
+  (2026-12-29): `predict.run`'s model is the lung config's own (`lung_model`; `main_predict.py --model`), passed to
+  eurelaps_lung's configure; a fraction lung needs a surrogate with the stiffness features (`check_surrogate_model`).
+  Test set: `cohort_fem_fraction.json` (gen_cohort_fraction_v1), `cohort_real{,_fit}_fraction.json` (against the
+  real lungs at `loo_frac100b` / `fitE_frac100`, the FEM_v4_vessels fits; loo misses karl10, patient_2).
 - **Residuals in RAM**: a `CollapseResidual` is ~32 MB (the wall grid); IDC + LUNA16 mirrored ~1900 of them. The
   training's `StaticStore(folders, device_residuals=data.residual_device_cache)` builds each on the CPU and keeps the
   last N on the GPU (LRU, `to_device`, their Jacobi scalings too); `data.residual_cache` bounds the RAM ones and

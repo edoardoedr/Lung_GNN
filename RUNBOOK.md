@@ -79,8 +79,8 @@ python main_train.py --config configs/train/exp1_fraction.json \
 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv    # in another terminal, during the steps
 ```
 
-- [ ] 2c **Running** since 2026-12-28 04:35 UTC (hub job `exp1_fraction_queue_20261227b`, commit 49715ca; epoch 73 / 100
-  at 17:12, ~10.2 min / epoch, ETA ~21:50 UTC). The training (100 epochs x 500 steps x 4 graphs, validation every 5 epochs on 1000 frames; epochs and
+- [x] 2c Done 2026-12-28 21:45 UTC (hub job `exp1_fraction_queue_20261227b`, commit 49715ca; val 3.20 mm, p95 7.58;
+  evaluation `val_fraction_v1` 21:47 UTC: half the frames with inverted tets, RESULTS.md "exp1_fraction"). The training (100 epochs x 500 steps x 4 graphs, validation every 5 epochs on 1000 frames; epochs and
   steps may change after the smoke test's s / step):
 
 ```bash
@@ -88,7 +88,8 @@ nohup python main_train.py --config configs/train/exp1_fraction.json > $G/runs/e
 python scripts/train_status.py $G/runs --watch 600
 ```
 
-- [ ] 2d exp2_fraction (data + physics, `configs/train/exp2_fraction.json`: exp2_luna16's loss, residuals bounded
+- [ ] 2d **Stopped at the gate** 2026-12-29 01:54 UTC (commit 0b3bd7a): smoke step_s 3.78 > 3.0 (~55 h for 100 x 500),
+  training not started; the user decides (RESULTS.md "exp2_fraction"). exp2_fraction (data + physics, `configs/train/exp2_fraction.json`: exp2_luna16's loss, residuals bounded
   256 in RAM / 64 on the GPU). **Queued (2026-12-28 17:19 UTC)**: the hub job `exp2_fraction_queue_20261228b` waits
   for section 3's job (pid 21777) and every training / evaluation to end, then `git pull --ff-only` (the config must
   be pushed by then), a smoke test with the physics weight forced to 0.1 (at epoch 0 the ramp is 0 and the term is
@@ -111,7 +112,7 @@ only if 3b and 3c exit 0. Each step's tail is in the job's log: `hub -s queue_ev
 After section 0 (the code). No FEM run is started here. The smoke tests share the GPU with the generator and
 exp1_fraction: their times are upper bounds.
 
-- [ ] 3a The contract test with PhysicsNeMo (paste its lines: "checked" must list `transolver` and
+- [x] 3a (2026-12-28 22:01 UTC: 7 passed, transolver checked) The contract test with PhysicsNeMo (paste its lines: "checked" must list `transolver` and
   `mgn_physicsnemo`) and the timings per lung at 10 mm and 3.5 mm:
 
 ```bash
@@ -120,7 +121,7 @@ GNN_TEST_DEVICE=cuda GNN_TEST_CASE=/home/jovyan/Dataset_Lungs/HD_dataset/FEM_v3_
 python env/check_env.py | grep -i "transolver\|MGN\|failed"
 ```
 
-- [ ] 3b exp1_luna16's frame set (reads its run folder and the cache's index, writes one file): paste the output. The
+- [x] 3b (2026-12-28 22:02 UTC: e8881fa945, 2.27 mm) exp1_luna16's frame set (reads its run folder and the cache's index, writes one file): paste the output. The
   validation signature must be the one of its evaluations, `e8881fa945`; "during the training" and "since" say
   whether the cache grew.
 
@@ -136,7 +137,7 @@ python main_evaluate.py --config configs/evaluate/val.json --set runs="[\"$G/run
   name=val_frames_check frames=$G/frames/exp1_luna16.json | tail -n 8
 ```
 
-- [ ] 3c Smoke training (1 epoch of 50 steps, 100 validation frames), a resume, the evaluation of its checkpoint:
+- [x] 3c (2026-12-28 22:04 UTC: step_s 0.28, resume ok) Smoke training (1 epoch of 50 steps, 100 validation frames), a resume, the evaluation of its checkpoint:
 
 ```bash
 S="run_name=smoke_transolver data.steps_per_epoch=50 validate.every_epochs=1 validate.max_samples=100"
@@ -147,11 +148,42 @@ python main_evaluate.py --config configs/evaluate/val.json \
   --set runs="[\"$G/runs/smoke_transolver\"]" name=smoke_transolver max_frames=200 | tail -n 8
 ```
 
-- [ ] 3d The training, once 3a-3c are read (100 epochs x 500 steps x 16 graphs, exp1_luna16's budget):
+- [x] 3d (2026-12-29 01:44 UTC: val 1.93 mm, p95 4.23, 2.2 min / epoch; RESULTS.md "Transolver") The training, once 3a-3c are read (100 epochs x 500 steps x 16 graphs, exp1_luna16's budget):
 
 ```bash
 nohup python main_train.py --config configs/train/exp_no_transolver_fast.json > $G/runs/exp_no_transolver_fast.log 2>&1 &
 ```
+
+## 4. Test set of the fraction model, Transolver at 3.5 mm, exp2_fraction (user, 2026-12-29)
+
+One hub job, `queue_fraction_test_20261229` (script `~/queues/queue_fraction_test_20261229.sh`; each step's tail in
+`hub -s queue_fraction_test_20261229`, each evaluation's log in `$G/eval/<name>.log`). 4a-4b run at the server's
+commit 0b3bd7a; then it pulls (every 10 min for 12 h) until the fraction prediction and the new configs are pushed.
+The fraction test set, as the 10 mm final table: against the FEM on runs of the training law (4b, then
+`cohort_fem_fraction`), and against the real lungs at the FEM fraction fits' loads (`FEM_v4_vessels_{HD,CZ}`, already
+there: `fitE_frac100` 16 / 16, `loo_frac100b` 14 / 16, no karl10, patient_2). The real-lung evaluations write the
+predictions into each patient's `output_dir/runs/gnn_<name>_<run>/` (as at 10 mm).
+
+- [ ] 4a exp_no_transolver_fast (10 mm) through `main_evaluate`: `val` (`val_transolver_v1`), `cohort_fem`
+  (`cohort_fem_transolver_v1`), `cohort_real_fit` (`cohort_real_fit_transolver_v1`), `cohort_real`
+  (`cohort_real_transolver_v1`).
+- [ ] 4b The fraction test runs: 16 cohort lungs (`lungs_test_fraction`) x 20 runs, the fraction law (~1-2 h):
+
+```bash
+nohup python main_generate.py --config configs/generate_fraction.json --lungs "$G/lungs_test_fraction/*" \
+  --cache $G/cache_test --generation gen_cohort_fraction_v1 --target 20 --workers 12 --device cuda \
+  --solver-cache 1 > $G/gen_cohort_fraction_v1.log 2>&1 &
+python scripts/cache_status.py $G/cache_test/gen_cohort_fraction_v1
+```
+
+- [ ] 4c exp1_fraction on the test set: `cohort_fem_fraction` (`cohort_fem_fraction_v1`), `cohort_real_fit_fraction`
+  (`cohort_real_fit_fraction_v1`), `cohort_real_fraction` (`cohort_real_fraction_v1`), e.g.
+  `python main_evaluate.py --config configs/evaluate/cohort_real_fit_fraction.json --set runs='["'$G'/runs/exp1_fraction"]'`.
+- [ ] 4d Transolver fraction (`configs/train/exp_no_transolver_fraction.json`): smoke (1 x 50 steps), then the training
+  (100 x 500 x 4, exp1_fraction's budget and frames) if the smoke exits 0 and step_s <= 3.0.
+- [ ] 4e exp2_fraction, full length (100 x 500, ~55 h at 3.78 s / step; the user, 2026-12-29), no gate.
+- [ ] 4f `val` on both new runs (`val_fraction_v2`); `cohort_fem_fraction`, `cohort_real_fit_fraction`,
+  `cohort_real_fraction` on every exp*_fraction (names `..._v2`). Then `collect_results.py` → `results/csv/`.
 
 ## Optional
 

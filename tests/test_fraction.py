@@ -155,5 +155,61 @@ def test_residual_with_trees_and_mirror():
         100 * float((Rf - R).abs().max()) / float(R.abs().max()), err)
 
 
+def test_predict_fraction():
+    """main_predict's run on a fraction lung (the evaluation against the real lungs of a fraction surrogate): the
+    model is the lung config's own (fraction, passed to eurelaps_lung's configure), the static in memory carries the
+    trees' factors (= static.npz's), the setup is used as it is (rebuild=False); a surrogate without the stiffness
+    features is refused on it. An analytic surrogate (a uniform shrink): the plumbing, not the accuracy."""
+    import shutil
+    from eurelaps_gnn.data.features import get_spec
+    from eurelaps_gnn.data.static import load_static
+    from eurelaps_gnn.inference.predict import lung_model, run
+    from eurelaps_gnn.inference.surrogate import Surrogate
+    from eurelaps_gnn.models.base import build_model
+    folder = fraction_lung()
+    raw = json.loads((folder / "lung.json").read_text())
+    out = TMP / "predict_fraction"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    shutil.copytree(helpers.CASE / "fem" / "setup", out / "fem" / "setup")     # never a link into the case
+    for f in helpers.CASE.iterdir():
+        if f.name not in ("runs", "logs", "checks", "fem"):
+            (out / f.name).symlink_to(f)
+    raw.update(output_dir=str(out), run_name="predict")
+    assert lung_model(raw) == "fraction"
+    seen = []
+
+    class Shrink(Surrogate):
+        def predict(self, static, loads):
+            seen.append(static)
+            c = static.pos.double().mean(0)
+            res = [((1.0 - 0.6 * l.lam * l.q0) ** (1.0 / 3.0) - 1.0) * (static.pos.double() - c) for l in loads]
+            self.passes += len(loads)
+            return [r.numpy() for r in res]
+
+        def check(self, load, static):
+            return []
+
+    def surrogate(version):
+        m = build_model(dict(type="mgn_torch", params=dict(hidden=8, blocks=1)), get_spec(version))
+        return Shrink(m, dict(mesh_size_mm=10.0), device="cpu")
+
+    try:
+        run(raw, surrogate(1), p0=300.0, E=1300.0, frames=0, run_name="gnn_v1", rebuild=False)
+        raise AssertionError("a surrogate without stiffness features accepted on a fraction lung")
+    except ValueError as e:
+        assert "stiffness" in str(e), e
+    stamp = (out / "fem/setup/problem.npz").stat().st_mtime_ns
+    s = run(raw, surrogate(2), p0=300.0, E=1300.0, frames=0, run_name="gnn_frac", rebuild=False)
+    assert (out / "fem/setup/problem.npz").stat().st_mtime_ns == stamp, "the setup was rebuilt"
+    assert s["prediction"]["model"] == "fraction" and s["forward_model"] == "surrogate", s["prediction"]
+    assert (out / "runs/gnn_frac/summary.json").is_file() and np.isfinite(s["collapse_percent"])
+    ref = load_static(folder)
+    got = np.asarray(seen[-1].node_log_stiffness, float).ravel()
+    assert np.abs(got - np.asarray(ref.node_log_stiffness, float).ravel()).max() < 1e-6 and got.max() > 1.0
+    return "fraction predicted (collapse %.1f %%, analytic surrogate), node stiffness = static.npz's (max %.2f)" % (
+        s["collapse_percent"], got.max())
+
+
 if __name__ == "__main__":
     helpers.run(globals())

@@ -1,0 +1,14 @@
+{
+  "_comment": "The fraction surrogates (3.5 mm, trees x100) against the FEM on the 16 cohort patients as fraction test lungs (lungs_test_fraction: cohort_fraction.json, never training data), HD (12) and CZ (4) apart: every frame of their own runs, drawn by the fraction training's law (../generate_fraction.json) in the generation gen_cohort_fraction_v1 of cache_test (main_generate.py on lungs_test_fraction, --target 20; RUNBOOK.md). runs: every exp*_fraction (not the *_smoke ones). Server paths. Keys: configs/README.md",
+  "extends": "cohort_fem.json",
+  "runs": [
+    "/home/jovyan/Dataset_Lungs/GNN/runs/exp*_fraction"
+  ],
+  "name": "cohort_fem_fraction_v1",
+  "lungs": [
+    "/home/jovyan/Dataset_Lungs/GNN/lungs_test_fraction/*"
+  ],
+  "cache": {"generation": "gen_cohort_fraction_v1"},
+  "generate": "../generate_fraction.json",
+  "batch_graphs": 4
+}

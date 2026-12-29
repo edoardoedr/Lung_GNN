@@ -1,0 +1,16 @@
+{
+  "_comment": "The fraction surrogates against the REAL collapsed lungs at the FEM fraction fit's loads (cohort_real_fit.json for the fraction model): E and q0 of each patient's fitE_frac100 (lung_collapse's fraction reference, FEM_v4_vessels_{HD,CZ}, 16 / 16), no search; the model is the test lung's own (lungs_test_fraction: fraction). Beside: fitE_frac100's errors. Predictions in each patient's output_dir/runs/gnn_<name>_<run>/ (the lung's own 3.5 mm setup, never rebuilt). No cache needed.",
+  "extends": "cohort_fem_fraction.json",
+  "against": "real",
+  "name": "cohort_real_fit_fraction_v1",
+  "real": {
+    "collapse": null,
+    "from_fit": "fitE_frac100",
+    "params": null,
+    "overrides": [],
+    "run_name": null,
+    "fem_runs": [
+      "fitE_frac100"
+    ]
+  }
+}
