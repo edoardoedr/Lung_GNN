@@ -6,6 +6,7 @@ library is missing (PhysicsNeMo on the Mac) or that is not written yet is report
 test passed (run this file on the server too). The wrappers of such libraries are also run on a small stand-in with
 the library's signature (their own logic only)."""
 
+import copy
 import io
 import sys
 import types
@@ -23,7 +24,7 @@ from eurelaps_gnn.models.ragged import per_graph
 from eurelaps_gnn.registry import LOSSES, MODELS
 from eurelaps_gnn.training import checkpoint
 
-SMALL = dict(hidden=16, blocks=2, heads=2, slices=8)
+SMALL = dict(hidden=16, blocks=2, heads=2, slices=8, modes=[4, 4, 4], in_mlp=[16], out_mlp=[16])
 
 
 # ---- stand-ins for PhysicsNeMo's Transolver and GeoTransolver, only where PhysicsNeMo is missing ----
@@ -325,6 +326,103 @@ def test_geotransolver_inputs():
         except ValueError:
             pass
     return "4 variants on %s" % runs[0]
+
+
+def test_latent_grid_pairs():
+    """GINO's neighbour search on the regular grid = the distance matrix, two graphs, points near the border included."""
+    from eurelaps_gnn.models.gino import LatentGrid
+    g = LatentGrid((5, 7, 9))
+    gen = torch.Generator().manual_seed(0)
+    pos = (torch.rand(300, 3, generator=gen) * 2 - 1) * g.mid
+    graph = (torch.arange(300) >= 120).long()
+    n = []
+    for r in (1.0, 1.5, 2.0, 2.7):
+        node, point, d2 = g.pairs(pos, graph, r, chunk=77)
+        d = torch.cdist(pos, g.points)
+        want = torch.nonzero(d <= r)
+        want = {(i, p + int(graph[i]) * g.size) for i, p in want.tolist()}
+        assert set(zip(node.tolist(), point.tolist())) == want and len(node) == len(want), r
+        assert torch.allclose(d2.sqrt(), d[node, point % g.size], atol=1e-5)
+        n.append(len(node))
+    return "pairs %s" % n
+
+
+def _gino(spec, normaliser, **extra):
+    return _build("gino", spec, normaliser, **extra)
+
+
+def test_gino_is_neuralops():
+    """The wrapper's forward = neuralop's GINO.forward (its own neighbour search and reduction) on the same layers and a
+    coarse grid, without the volume weights that GINO does not have."""
+    try:
+        from neuralop.models import GINO
+    except ImportError as e:
+        return "not run (%s)" % type(e).__name__
+    items, spec = _items(2)
+    b = Collate(spec.id)([_cut(items[0], 400)])
+    norm = Normaliser.for_spec(spec).fit([b])
+    kw = dict(grid=[9, 11, 14], modes=[4, 4, 4], spacing_mm=30.0, in_radius_mm=45.0, out_radius_mm=40.0)
+    worst = 0.0
+    for fade in ("half_cos", None):
+        m, _ = _gino(spec, norm, volume_weights=False, occupancy=False, out_weighting=fade, **kw)
+        torch.manual_seed(0)
+        ref = GINO(in_channels=spec.node_dim(), out_channels=3, in_gno_radius=1.5, out_gno_radius=40 / 30,
+                   gno_weighting_function=fade, fno_in_channels=spec.node_dim(), fno_n_modes=(4, 4, 4),
+                   fno_hidden_channels=16, fno_n_layers=2, gno_embed_channels=8, gno_embed_max_positions=16,
+                   in_gno_channel_mlp_hidden_layers=[16], out_gno_channel_mlp_hidden_layers=[16],
+                   gno_use_open3d=False, gno_use_torch_scatter=False)
+        for mine, its in ((m.gno_in, ref.gno_in), (m.lifting, ref.lifting), (m.fno, ref.fno_blocks),
+                          (m.gno_out, ref.gno_out), (m.projection, ref.projection)):
+            its.load_state_dict(mine.state_dict())
+        x = norm.node(b.x)
+        xyz = (b.pos - b.box[0].mean(0)) / 30.0
+        with torch.no_grad():
+            got = m.core(b, x, None, None)
+            want = ref(input_geom=xyz[None], latent_queries=m.grid.points.reshape(1, 9, 11, 14, 3),
+                       output_queries=xyz[None], x=x[None])[0]
+        d = float((got - want).abs().max() / want.abs().max())
+        worst = max(worst, d)
+        assert d < 1e-4, (fade, d)
+    return "relative difference %.0e" % worst
+
+
+def test_gino_options():
+    """GINO's variants run; checkpointing changes nothing; a shifted lung gives the same output (the grid follows it);
+    a lung larger than the grid and impossible settings are refused."""
+    b, spec, norm = _batch(2)
+    m, why = _gino(spec, norm)
+    if m is None:
+        return "not run (%s)" % why
+    U = m(b)
+    U.square().mean().backward()
+    ck, _ = _gino(spec, norm, checkpoint=True)
+    V = ck(b)
+    V.square().mean().backward()
+    assert torch.allclose(U, V) and all(torch.allclose(p.grad, q.grad, rtol=1e-4, atol=1e-7)
+                                        for p, q in zip(m.parameters(), ck.parameters()))
+    moved = _gino(spec, norm)[0].to("cpu", torch.float32)          # as the trainer and the evaluations move a model
+    assert any(p.is_complex() for p in moved.parameters()) and torch.equal(moved(b), U)
+    d = _gino(spec, copy.deepcopy(norm))[0].to(torch.float64)
+    assert torch.allclose(d(b.to("cpu", torch.float64)).float(), U, atol=1e-4 * float(norm.out_scale.max()))
+    far = b.to("cpu")
+    far.pos, far.box = b.pos + 500.0, b.box + 500.0
+    assert torch.allclose(m(far), U, atol=1e-3 * float(norm.out_scale.max()))
+    for extra in (dict(volume_weights=False), dict(occupancy=False), dict(out_weighting=None), dict(fno_norm="group_norm")):
+        assert torch.isfinite(_gino(spec, norm, **extra)[0](b)).all(), extra
+    small, _ = _gino(spec, norm, grid=[12, 12, 12])
+    try:
+        small(b)
+        raise AssertionError("a lung larger than the grid accepted")
+    except ValueError as e:
+        assert "latent grid" in str(e)
+    P = MODELS.get("gino").Params
+    for bad in (dict(grid=[8, 8]), dict(modes=[64, 8, 8]), dict(out_radius_mm=5.0), dict(out_weighting="box"),
+                dict(fno_norm="batch")):
+        try:
+            P(**bad)
+            raise AssertionError("accepted %s" % bad)
+        except ValueError:
+            pass
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Check the training env (env/setup_server.sh): versions, the GPU, torch_scatter on it, PhysicsNeMo's
 MeshGraphNet forward + backward on a batch of our size (time and memory per step), its Transolver on one lung of
-each mesh size, the FEM's libraries.
+each mesh size, GINO the same, the FEM's libraries.
 
     python env/check_env.py [--graphs 16] [--nodes 1200] [--cpu]
 
@@ -129,6 +129,47 @@ def physicsnemo_transolver(nodes, device):
     return f
 
 
+def gino(nodes, device):
+    """GINO (models/gino.py, its defaults: neuralop's layers, our neighbour search) on one lung-sized cloud of `nodes`
+    nodes, features v2: forward + backward, without and with activation checkpointing."""
+    def f():
+        import torch
+
+        from eurelaps_gnn.data.features import get_spec
+        from eurelaps_gnn.models import build_model
+        from eurelaps_gnn.types import Batch
+        spec = get_spec(2)
+        size = torch.tensor([141.0, 187.0, 252.0])                  # mm, the median training lung
+        pos = (torch.rand(nodes, 3) - 0.5) * size
+        no = torch.zeros(nodes, dtype=torch.bool)
+        b = Batch(x=torch.randn(nodes, spec.node_dim()), edge_attr=torch.zeros(0, spec.edge_dim()),
+                  edge_index=torch.zeros(2, 0, dtype=torch.int64), graph=torch.zeros(nodes, dtype=torch.int64),
+                  ptr=torch.tensor([0, nodes]), clamped=no, free=~no, surface=no,
+                  globals=torch.zeros(1, spec.global_dim()), y=None, graphs=[None], pos=pos,
+                  vol=torch.full((nodes,), float(size.prod()) / nodes),
+                  box=torch.stack([pos.amin(0), pos.amax(0)])[None]).to(device)
+        out = []
+        for ck in (False, True):
+            torch.manual_seed(0)
+            net = build_model(dict(type="gino", params=dict(checkpoint=ck)), spec).to(device, torch.float32)
+            if device == "cuda":
+                torch.cuda.reset_peak_memory_stats()
+            times = []
+            for _ in range(3):
+                t0 = time.time()
+                y = net(b)
+                y.square().mean().backward()
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                times.append(time.time() - t0)
+            assert y.shape == (nodes, 3) and torch.isfinite(y).all()
+            mem = ", peak %.1f GB" % (torch.cuda.max_memory_allocated() / 2 ** 30) if device == "cuda" else ""
+            out.append("%s%.3f s / graph%s" % ("checkpointed " if ck else "", min(times[1:]), mem))
+            del net, y
+        return "%d nodes: %s" % (nodes, "; ".join(out))
+    return f
+
+
 def edge_direction():
     """PhysicsNeMo aggregates on edge_index[1], as mgn_torch: one edge 0 -> 1, node 0 gets no message."""
     import torch
@@ -164,13 +205,14 @@ def main():
     check("torch", version("torch"))
     if not a.cpu:
         check("GPU", gpu)
-    for m in ("physicsnemo", "torch_geometric", "torch_scatter"):
+    for m in ("physicsnemo", "torch_geometric", "torch_scatter", "neuralop"):
         check(m, version(m))
     check("torch_scatter on " + dev, scatter(dev))
     check("MGN edge direction", edge_direction)
     check("PhysicsNeMo MGN on " + dev, physicsnemo_mgn(a.graphs, a.nodes, dev))
     for n in (a.nodes, 14700, 58000):             # 10 mm; 3.5 mm: the mean lung and the largest
         check("PhysicsNeMo Transolver on " + dev, physicsnemo_transolver(n, dev))
+        check("GINO (neuraloperator) on " + dev, gino(n, dev))
     check("eurelaps_lung", eurelaps_lung)
     for m in ("eurelaps_gnn", "vtk", "itk", "SimpleITK", "netgen", "pyacvd", "nvmath", "warp", "scipy", "numpy"):
         check(m, version(m))

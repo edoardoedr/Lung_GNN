@@ -113,7 +113,7 @@ def run(cfg, run_dir, resume=False):
         model = build_model(cfg.model, data.spec, data.normaliser).to(device, dtype)
         if state is not None:
             model.load_state_dict(state["model_state"])
-        n_par = sum(p.numel() for p in model.parameters())
+        n_par = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
         log.info("model %s: %d parameters, device %s, %s", cfg.model.get("type"), n_par, device, cfg.dtype)
         ctx = dict(store=data.store, device=device, dtype=dtype)
         loss_fn = CompositeLoss(cfg.loss, cfg.data.source != "loads", seed=cfg.seed, **ctx)

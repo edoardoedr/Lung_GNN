@@ -111,6 +111,30 @@ def _best_on_validated_epochs():
     assert st["epoch"] == want and abs(st["best"] - val[want]) < 1e-9, (st["epoch"], st["best"], val)
 
 
+def test_gino_trains_and_resumes():
+    """GINO (complex weights) through the trainer: data + physics loss, checkpoint, resume, the best checkpoint in the
+    prediction."""
+    try:
+        import neuralop  # noqa: F401
+    except ImportError as e:
+        return "not run (%s)" % type(e).__name__
+    import torch
+
+    from eurelaps_gnn.inference.surrogate import Surrogate
+    cfg = _cfg("smoke_gino")
+    cfg.model = dict(type="gino", params=dict(hidden=8, blocks=2, modes=[4, 4, 4], in_mlp=[16], out_mlp=[16]))
+    training.run(cfg, cfg.run_dir)
+    cfg.optim.epochs = 3
+    training.run(cfg, cfg.run_dir, resume=True)
+    rows = _rows(cfg)
+    assert [int(r["epoch"]) for r in rows] == [0, 1, 2]
+    saved = torch.load(cfg.run_dir / "checkpoints" / "last.pt", weights_only=False)["model_state"]
+    sur = Surrogate.load(cfg.run_dir, device="cpu", checkpoint="last")
+    mine = sur.model.state_dict()
+    assert any(v.is_complex() for v in saved.values()) and all(torch.equal(v, mine[k]) for k, v in saved.items())
+    return "val nodal error %s mm" % rows[-1]["val/nodal_error_mean"]
+
+
 def test_frozen_frame_set():
     """data.cache.freeze: the runs at the start are the training's to its end (frames.json), a resume and the
     evaluation of its split use them while the cache grows; frames_from: another training on exactly those; another

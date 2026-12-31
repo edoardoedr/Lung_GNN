@@ -120,7 +120,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side); `surfaces.py`: kind `surfaces` (public CTs: lobes merged into the lung, a config per side from the new-patient template) |
 | `generate/` | `sampling.py` (Sobol per lung → `Draw` → `--set` overrides), `worker.py` (`LungSolver` reused per lung, `next_task`, `worker_loop`, a subprocess), `pool.py` (`GeneratorPool`: processes, stop file) |
 | `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `manifest.py` (frame sets, `frames.json`), `dataset.py` (`sample_item`, `GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
-| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py`, `transolver.py` and `geotransolver.py` (PhysicsNeMo, lazy), `ragged.py` (dense models on graphs of different sizes) |
+| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py`, `transolver.py` and `geotransolver.py` (PhysicsNeMo, lazy), `gino.py` (neuraloperator, lazy), `ragged.py` (dense models on graphs of different sizes) |
 | `losses/` | `data_mse`, `physics_residual`, `admissibility`; `CompositeLoss` (weights with schedules, optional balancer); `balance.py` (`BALANCERS`: `relobralo`, `softadapt`) |
 | `metrics/` | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (per graph) |
 | `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
@@ -186,6 +186,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   coordinates; None in a Batch made by hand (`batch.geometry` raises). Transolver has no padding mask: one call per
   graph size (`models/ragged.py`), never padded. On the Mac `tests/test_models.py` runs its wrapper on a stand-in:
   a pass there says nothing about PhysicsNeMo.
+- **GINO** (`models/gino.py`, 2026-12-31): neuraloperator 2.0.0's layers, our forward (pairs from the regular grid,
+  `index_add`: the server's torch_scatter has CPU kernels only; no `_metadata` in the state_dict), equal to
+  `GINO.forward` (`test_gino_is_neuralops`). Its Fourier weights are complex: `SurrogateModel.to` keeps them so
+  (`nn.Module.to(float32)` drops the imaginary part with a warning only). The Mac has no neuraloperator: there its
+  tests say "not run", unless `PYTHONPATH` holds a `pip install --no-deps --target` folder with it.
 - **Batch.graphs** holds `GraphInfo` (key, load, q per triangle, body force), not the static arrays: losses and
   metrics take the lung from the main process's `StaticStore` (`store[key]`, `store.residual(...)`,
   `store.jacobi(...)`, cached).

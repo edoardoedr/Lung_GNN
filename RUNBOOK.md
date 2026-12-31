@@ -93,4 +93,14 @@ python scripts/collect_results.py --eval $G/eval --runs $G/runs \
   ```
   Then: `collect_results.py --eval $G/eval --runs $G/runs --names val_geotransolver_v1 cohort_fem_geotransolver_v1 cohort_real_geotransolver_v1
   cohort_real_fit_geotransolver_v1 --out $G/results_geotransolver_v1.csv` (and the fraction ones).
-- [ ] GINO, 10 mm then 3.5 mm (phase D; code first).
+  Its contract test skips (exit 0) without `GNN_TEST_CASE`; done by hand on 2026-12-31 on the server's CPU: 11 passed,
+  GeoTransolver on the real PhysicsNeMo.
+- [ ] **G** GINO, 10 mm then 3.5 mm (phase D, code written 2026-12-31): `~/queues/gino.sh` (on the server, not started)
+  waits for job F, then the contract test, and per mesh smoke → training → four evaluations (`*_gino_v1`,
+  `*_fraction_gino_v1`). neuraloperator is in `lunggnn` (the env before: `~/queues/lunggnn_before_neuralop.txt`). It
+  needs the code pushed before job F ends (E, F and G pull by themselves):
+  ```bash
+  hub -b gino_20261231 'bash ~/queues/gino.sh'
+  ```
+  Then: `collect_results.py --eval $G/eval --runs $G/runs --names val_gino_v1 cohort_fem_gino_v1 cohort_real_gino_v1
+  cohort_real_fit_gino_v1 --out $G/results_gino_v1.csv` (and the fraction ones).

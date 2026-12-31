@@ -1,0 +1,6 @@
+{
+  "_comment": "GINO on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): exp_no_transolver_fraction's data, loss, split, budget and validation frames, the model of exp_no_gino_fast (same grid and radii in mm: the mesh alone changes). The trees thinner than the 10 mm grid reach it as local means of the stiffness. Keys: configs/README.md",
+  "extends": "exp_no_transolver_fraction.json",
+  "run_name": "exp_no_gino_fraction",
+  "model": {"type": "gino", "params": {"hidden": 32, "blocks": 4, "modes": [8, 10, 12], "grid": [24, 30, 40], "spacing_mm": 10.0, "in_radius_mm": 20.0, "out_radius_mm": 15.0}}
+}

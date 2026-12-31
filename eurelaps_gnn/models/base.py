@@ -31,6 +31,18 @@ class SurrogateModel(nn.Module):
         U = self.norm.output(out)                               # physical mm
         return U.masked_fill(batch.clamped[:, None], 0.0)       # hard clamp at the hilum
 
+    def to(self, *args, **kwargs):
+        """nn.Module.to, but a complex weight (the Fourier layers) stays complex in a real dtype: torch would drop its
+        imaginary part, with only a warning."""
+        device, dtype, non_blocking, _ = torch._C._nn._parse_to(*args, **kwargs)
+        if dtype is None or not any(p.is_complex() for p in self.parameters()):
+            return super().to(*args, **kwargs)
+
+        def move(t):
+            dt = dtype.to_complex() if t.is_complex() else dtype if t.is_floating_point() else None
+            return t.to(device, dt, non_blocking)
+        return self._apply(move)
+
     # ---- save / load ----
     def describe(self):
         return dict(type=self.registry_name, params=asdict(self.params), spec=self.spec.to_dict())

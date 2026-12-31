@@ -13,8 +13,8 @@ PER_PATIENT.md.
 
 | | MGN data | MGN + physics | MGN + admissibility | Transolver | GeoTransolver | GINO |
 |---|---|---|---|---|---|---|
-| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | to write |
-| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | to write |
+| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | exp_no_gino_fast (code ✅, to queue) |
+| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | exp_no_gino_fraction (code ✅, to queue) |
 
 ## Done
 
@@ -63,10 +63,13 @@ Then:
       checked on the server's CPU, with and without local features); contract test and smoke on the server, then
       10 mm and 3.5 mm trainings with their four evaluations each (job F, RUNBOOK.md). Later: local features
       (`local_features`, coordinates-only geometry), the geometry context from the surface nodes only.
-- [ ] Phase D, GINO (neuraloperator 2.0.0): without Open3D its neighbour search is a dense distance matrix (32^3
-      grid points x 58k nodes: ~8 GB each of several copies at 3.5 mm), so the pairs should come from the regular
-      grid; its reduction is torch_scatter's `segment_csr` (check that it runs on the server's GPU); the latent box:
-      karl04 is 331 mm high. Then the same 10 mm / 3.5 mm trainings and evaluations.
+- [ ] Phase D, GINO: code and tests ✅ (2026-12-31: `models/gino.py`, neuraloperator 2.0.0 in `lunggnn`; contract
+      test on the server's CPU with the real libraries, GeoTransolver's too; on the GPU one 840-node lung only, 0.013 s
+      forward + backward). 4.66 M parameters. Activations at 3.5 mm (computed on the CPU, not measured on the GPU):
+      1.8 GB for the mean lung, 7 GB for the largest (58k nodes). To do: smoke on the GPU, then the 10 mm and 3.5 mm
+      trainings with their four evaluations each (job G, RUNBOOK.md). Later, if its accuracy asks for it: the wall
+      field on the latent grid (plan, phase D.3), a finer grid / more modes, the node's own features at the output
+      (today a tree thinner than the 10 mm grid is seen only as a local mean).
 - [ ] Stage 2: the best operator with physics (PINO); learning curve per architecture; phase E (DeepONet) optional.
 - [ ] Why the operators gain against the FEM but not against the real lungs (Transolver 3.5 mm: −10 % vs FEM,
       +0.5 mm vs real as a prediction): per patient (PER_PATIENT.md), the q0 search (collapse gap), CZ vs HD.

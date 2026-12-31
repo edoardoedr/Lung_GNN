@@ -1,0 +1,6 @@
+{
+  "_comment": "Neural operators, phase D (NEURAL_OPERATORS_PLAN.md): GINO in exp_no_transolver_fast's place, the same data, loss, budget and frames (exp1_luna16's, data.cache.frames_from): the graph / spectral operator against the attention. The latent grid is 230 x 290 x 390 mm for every lung (the largest training lung: 203 x 256 x 339). Starting values, not tuned. Needs neuraloperator (env/setup_server.sh). Keys: configs/README.md",
+  "extends": "exp_no_transolver_fast.json",
+  "run_name": "exp_no_gino_fast",
+  "model": {"type": "gino", "params": {"hidden": 32, "blocks": 4, "modes": [8, 10, 12], "grid": [24, 30, 40], "spacing_mm": 10.0, "in_radius_mm": 20.0, "out_radius_mm": 15.0}}
+}

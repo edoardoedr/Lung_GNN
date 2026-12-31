@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The training env on the server: conda env + torch (CUDA wheels) + PhysicsNeMo 2.3.0 + PyG (torch_geometric,
-# torch_scatter) + eurelaps_lung[server] (editable, from the lung_collapse clone) + eurelaps_gnn (editable).
+# torch_scatter) + neuraloperator + eurelaps_lung[server] (editable, from the lung_collapse clone) + eurelaps_gnn (editable).
 #
 #   bash env/setup_server.sh [--name lunggnn] [--lung-collapse /home/jovyan/Lung_project/lung_collapse]
 #                            [--cuda cu129|cu130] [--torch 2.13.*] [--force]
@@ -90,6 +90,13 @@ fi
 
 step 3 "PhysicsNeMo 2.3.0 and torch_geometric"
 "$PY" -m pip install "nvidia-physicsnemo==2.3.0" "torch_geometric>=2.8" -c "$PIN"
+
+# GINO's layers (models/gino.py). --no-deps: neuraloperator asks for wandb, zencfg, ... (its training scripts), which
+# importing the models does not need; what it does need besides these four (h5py, matplotlib) must be in the env
+step "3b" "neuraloperator 2.0.0"
+"$PY" -m pip install --no-deps neuraloperator==2.0.0 tensorly==0.10.0 tensorly-torch==0.5.0 opt_einsum==3.4.0
+"$PY" -m pip install h5py matplotlib -c "$PIN"
+"$PY" -c "from neuralop.models import GINO"
 
 # the FEM (editable: the GNN follows the clone), then the GNN without its dependencies: they are all in by now, and
 # its pin eurelaps-lung @ git tag would replace the editable clone
