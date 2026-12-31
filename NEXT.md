@@ -66,10 +66,11 @@ Then:
 - [ ] Phase D, GINO: code and tests ✅ (2026-12-31: `models/gino.py`, neuraloperator 2.0.0 in `lunggnn`; contract
       test on the server's CPU with the real libraries, GeoTransolver's too; on the GPU one 840-node lung only, 0.013 s
       forward + backward). 4.66 M parameters. Activations at 3.5 mm (computed on the CPU, not measured on the GPU):
-      1.8 GB for the mean lung, 7 GB for the largest (58k nodes). To do: smoke on the GPU, then the 10 mm and 3.5 mm
+      2.4 GB for the mean lung, 7.5 GB for the largest (58k nodes), on the 5 mm latent grid of
+      exp_no_gino_fraction (user, 2026-12-31; exp_no_gino_fast: 10 mm); its step time is not measured yet. To do: smoke on the GPU, then the 10 mm and 3.5 mm
       trainings with their four evaluations each (job G, RUNBOOK.md). Later, if its accuracy asks for it: the wall
       field on the latent grid (plan, phase D.3), a finer grid / more modes, the node's own features at the output
-      (today a tree thinner than the 10 mm grid is seen only as a local mean).
+      (today a tree thinner than the latent grid is seen only as a local mean).
 - [ ] Stage 2: the best operator with physics (PINO); learning curve per architecture; phase E (DeepONet) optional.
 - [ ] Why the operators gain against the FEM but not against the real lungs (Transolver 3.5 mm: −10 % vs FEM,
       +0.5 mm vs real as a prediction): per patient (PER_PATIENT.md), the q0 search (collapse gap), CZ vs HD.

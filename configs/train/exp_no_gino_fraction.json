@@ -1,6 +1,6 @@
 {
-  "_comment": "GINO on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): exp_no_transolver_fraction's data, loss, split, budget and validation frames, the model of exp_no_gino_fast (same grid and radii in mm: the mesh alone changes). The trees thinner than the 10 mm grid reach it as local means of the stiffness. Keys: configs/README.md",
+  "_comment": "GINO on the fraction lungs (3.5 mm, trees x100, g4 / g6 / g8): exp_no_transolver_fraction's data, loss, split, budget and validation frames, the model of exp_no_gino_fast on a latent grid of 5 mm instead of 10 (user, 2026-12-31), near the mean node distance of this mesh (~5.6 mm), its radii halved with it: the trees are averaged within 10 mm instead of 20. The same period (240 x 300 x 400 mm) and modes, so the same wavelengths as at 10 mm. Against exp_no_gino_fast both the mesh and the latent grid change. Keys: configs/README.md",
   "extends": "exp_no_transolver_fraction.json",
   "run_name": "exp_no_gino_fraction",
-  "model": {"type": "gino", "params": {"hidden": 32, "blocks": 4, "modes": [8, 10, 12], "grid": [24, 30, 40], "spacing_mm": 10.0, "in_radius_mm": 20.0, "out_radius_mm": 15.0}}
+  "model": {"type": "gino", "params": {"hidden": 32, "blocks": 4, "modes": [8, 10, 12], "grid": [48, 60, 80], "spacing_mm": 5.0, "in_radius_mm": 10.0, "out_radius_mm": 7.5}}
 }
