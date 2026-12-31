@@ -13,8 +13,8 @@ PER_PATIENT.md.
 
 | | MGN data | MGN + physics | MGN + admissibility | Transolver | GeoTransolver | GINO |
 |---|---|---|---|---|---|---|
-| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | exp_no_gino_fast (code ✅, to queue) |
-| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | exp_no_gino_fraction (code ✅, to queue) |
+| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | exp_no_gino_fast (queued, job G) |
+| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | exp_no_gino_fraction (queued, job G) |
 
 ## Done
 
@@ -39,8 +39,10 @@ PER_PATIENT.md.
 - eurelaps_lung 0.6.2 pinned; the GNN covers the fast and fraction models (conforming refused: no residual);
   emphysema off for the public lungs; PhysicsNeMo 2.3.0 in the conda env `lunggnn` (A100 80GB).
 - 2026-12-15 (user): no repeat of exp1 with another seed, no training "closer to the cohort", no further mirror
-  ablations; physics only (exp3) not a path on its own; the mirror on in every training since LUNA16.
+  ablations; physics only (exp3) not a path on its own (reopened 2026-12-31: "Physics experiments"); the mirror on in every training since LUNA16.
 - 2026-12-29 (user): exp2_fraction full length despite 3.78 s / step (~55 h); exp1_admissible_fraction in parallel.
+- 2026-12-31 (user): the physics is to be explored in depth, the aim a good network trained **without FEM solutions**
+  ("Physics experiments" below).
 - Not repeated at 3.5 mm: exp3, the learning curves on patients, the IDC-only and no-mirror runs (answered at 10 mm).
 
 ## To do (in order)
@@ -56,8 +58,7 @@ Then:
 
 - [ ] Read the 3.5 mm MGN row (data / physics / admissibility) and the inverted tets: which loss keeps the mesh
       admissible at 3.5 mm (exp1_fraction 57 % of the test frames, the Transolver 48 %).
-- [ ] exp1_admissible_luna16 (proposed): the 10 mm admissibility row on the same data as the others (exp1_adm_v1 is
-      IDC only; ~4 h at 10 mm).
+- [ ] exp1_admissible_luna16 (config ✅): the 10 mm admissibility row on the same data as the others (~5 h).
 - [ ] Phase C, GeoTransolver (same batching as Transolver, `ragged.per_graph`): code and tests on the Mac ✅
       (2026-12-29: `models/geotransolver.py`, stand-in in `tests/test_models.py`; the raw PhysicsNeMo 2.3.0 class
       checked on the server's CPU, with and without local features); contract test and smoke on the server, then
@@ -71,7 +72,16 @@ Then:
       trainings with their four evaluations each (job G, RUNBOOK.md). Later, if its accuracy asks for it: the wall
       field on the latent grid (plan, phase D.3), a finer grid / more modes, the node's own features at the output
       (today a tree thinner than the latent grid is seen only as a local mean).
-- [ ] Stage 2: the best operator with physics (PINO); learning curve per architecture; phase E (DeepONet) optional.
+- [ ] Choose the best operator on the **validation** only (error, inverted tets, time); it is "<best>" below.
+- [ ] Seeds: <best> with 2 more seeds at 10 mm (~4 h each for the Transolver), if the three operators end close.
+- [ ] **Longer training at 3.5 mm**: <best> from scratch, 300 epochs instead of 100 (~22 h for the Transolver). Why: at 3.5 mm
+      a run sees 200k graphs (batch 4) against 800k at 10 mm (batch 16), and its training loss stays high too (Transolver
+      0.142 train / 0.164 val; 10 mm 0.056 / 0.077). The flat end of the curve is also the learning rate's (1e-6), so a
+      resume would not do. If it gains clearly, the MGN needs the same budget for a fair comparison (~51 h).
+- [ ] **Surface weight at 3.5 mm** (`data_mse` surface_weight 2 → 5, 10), if the surface stays behind: the Transolver is
+      closer to the FEM than the MGN on the nodes (cohort 5.23 / 5.80 mm) but not on the surface (ASSD 3.13 / 3.03), and the
+      surface is what is compared with the real lungs (7.62 / 7.13).
+- [ ] Learning curve of <best>; phase E (DeepONet): optional.
 - [ ] Why the operators gain against the FEM but not against the real lungs (Transolver 3.5 mm: −10 % vs FEM,
       +0.5 mm vs real as a prediction): per patient (PER_PATIENT.md), the q0 search (collapse gap), CZ vs HD.
 - [ ] `export_model.py` for the operators (today PhysicsNeMo MGN → plain torch only: 3D Slicer).
@@ -79,9 +89,49 @@ Then:
 - [ ] GPU planning: two 3.5 mm trainings do not fit beside exp2_fraction (its allocator keeps ~57 GB); the next
       parallel runs start with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` from the first epoch.
 
+## Physics experiments (user, 2026-12-31)
+
+At 10 mm first; 3.5 mm only for what works. "Without data" = no FEM displacement in the training: the lungs' meshes and the
+drawn loads stay, the FEM solutions serve the validation only (`data.source: "loads"`, as exp3).
+
+**What we know.** exp3 (MGN, physics + admissibility): val 11.26 mm, 77 % relative error, always too little collapse. It is not
+a training that failed to minimise its loss: its residual on the validation is 4 times *lower* than exp2_luna16's (0.47 mm
+against 1.88) with an error 4 times *higher* (11.3 mm against 2.8). So the Jacobi-scaled residual (R / K_ii) does not
+measure the distance from the solution: it weighs each node's local balance, and a smooth error over the whole lung (too little
+collapse) changes it little. More epochs or another network alone are not expected to fix it: the loss first.
+
+With data (the physics as a regulariser):
+
+- [ ] **F1. PINO**: `exp_no_<best>_fast_phys` (config ✅, λ 0 → 0.1; ~9 h if the Transolver). Against the same operator without
+      physics, and exp2_luna16. The MGN's physics: +0.29 mm against the FEM, −0.33 against the real lungs (p 0.008).
+- [ ] **F2. Weight**: λ 0.01 and 0.03 on the same operator, if F1 loses against the FEM as the MGN did.
+
+Without data, in this order (each step decides the next):
+
+- [ ] **F3. Which loss sees the error** (no training, minutes on the CPU; code to write): on some validation frames take U between
+      0, exp3's prediction and the FEM's solution, and compare how each loss below follows the true error. Go on only with a
+      loss that decreases towards the FEM's solution and ranks exp3 worse than exp2_luna16.
+- [ ] **F4. Preconditioned residual** (new loss, the main candidate): K0⁻¹ R instead of R / K_ii, K0 = the lung's stiffness
+      matrix at rest: one step of the FEM's solver, a displacement in mm that sees the whole lung. At 10 mm (~840 nodes, 2500
+      unknowns) K0's factor fits in memory per lung; at 3.5 mm (~44k) it needs an iterative solver. K0 is exact only near
+      rest: at strong collapse F3 says how good it is.
+- [ ] **F5. Energy** (`physics_energy`, GNN_PLAN.md 7.3): the minimum of the potential energy instead of the zero of the residual;
+      only for a uniform pressure (with the gravity gradient the load has no potential): a check on a simpler problem.
+- [ ] **F6. Physics only again** with the loss chosen in F3: the MGN on exp3's setting (the loss alone changes), then <best> on IDC
+      + LUNA16 (the operators see the whole lung in every layer, the MGN 15 edges away). Keep the load curriculum (λ 0.2 → 1).
+- [ ] **F7. Few data + physics**: FEM solutions of 10 patients, physics on all the others. Code to write: batches mixing graphs
+      with and without solution (`collate` refuses them today). Against exp1_lc10 (the same 10 patients, data only: 3.50 mm):
+      how many FEM runs the physics saves. The fallback if F6 is not good enough, and a result of its own.
+- [ ] **F8. Physics at prediction time**: a few solver steps on the residual from the network's prediction, on the new patient's own
+      mesh, without retraining. To measure: error and seconds against the FEM.
+
+How to judge (validation, nodal error; proposed): physics only is **promising** at ≤ 3.5 mm (data of 10 patients), **good** at
+≤ 2.8 (exp2_luna16), as good as the data at ≤ 2.3 (exp1_luna16). If F3 finds no loss that follows the error, or F6 stays
+above ~6 mm, stop at F7. Then the usual four evaluations, the real lungs included.
+
 ## Open decisions (user)
 
-- [ ] exp2's physics weight: keep λ 0.1, lower it (0.01-0.03), or ReLoBRaLo.
+- [ ] exp2's physics weight: keep λ 0.1, lower it (0.01-0.03: F2 above), or ReLoBRaLo.
 - [ ] patient_2 (86 % collapse, volume ratio 0.137, below the training's p5 0.16): no network but exp1_luna16
       reaches it; widen the q0 box or declare it out of domain.
 
@@ -98,5 +148,5 @@ Then:
 - [ ] `export_model.py --check-lung` on the server (the conversion against PhysicsNeMo itself).
 - [ ] 3D Slicer: the extension's option to call `eurelaps_gnn.inference.predict.run` with a model file.
 - [ ] `main_inverse.py` (GNN_PLAN.md 11): q0 and E per patient with the network.
-- [ ] Later: `physics_energy` loss (uniform q only), AMP (bf16) for the data-only runs, configs/README.md generated
+- [ ] Later: AMP (bf16) for the data-only runs, configs/README.md generated
       from the dataclasses.

@@ -135,6 +135,8 @@ runs/<run_name>/  config_used_train.json  versions.json  split.json  frames.json
 | `train/exp_no_transolver_fast.json` | neural operators (`NEURAL_OPERATORS_PLAN.md`): Transolver in exp1_luna16's place, on exactly its runs and validation frames |
 | `train/exp_no_geotransolver_fast.json`, `train/exp_no_geotransolver_fraction.json` | GeoTransolver (geometry and global context in every block) in the Transolver's place, 10 mm and 3.5 mm |
 | `train/exp_no_gino_fast.json`, `train/exp_no_gino_fraction.json` | GINO (graph kernels to a regular latent grid, Fourier layers on it, and back to the nodes) in the Transolver's place, 10 mm and 3.5 mm; needs neuraloperator |
+| `train/exp1_admissible_luna16.json` | data + admissibility on exp1_luna16's runs and frames |
+| `train/exp_no_{transolver,geotransolver,gino}_fast_phys.json` | the physics-informed operators (PINO): exp2_luna16's loss (data + the FEM's residual); to run for the best operator |
 
 All extend `train/base.json`: FEM runs from the cache `gen_v1`, 500 steps x 16 graphs x 100 epochs (~8 h on the
 server's A100 MIG), validation every 5 epochs. The learning curve on the patients (GNN_PLAN.md 12.3) is

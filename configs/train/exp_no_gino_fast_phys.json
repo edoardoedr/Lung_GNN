@@ -1,0 +1,11 @@
+{
+  "_comment": "Neural operators, stage 2 (NEURAL_OPERATORS_PLAN.md): the physics-informed GINO (PINO): exp_no_gino_fast with exp2_luna16's loss (data + the FEM's equilibrium residual, weight ramped to 0.1 over 20 epochs), the same data and frames. Against exp_no_gino_fast: the physics term alone; against exp2_luna16: the network at the same loss. To run for the best operator on the validation only. Keys: configs/README.md",
+  "extends": "exp_no_gino_fast.json",
+  "run_name": "exp_no_gino_fast_phys",
+  "loss": {"terms": [
+    {"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}},
+    {"type": "physics_residual", "weight": {"schedule": "linear", "from": 0.0, "to": 0.1, "epochs": [0, 20]},
+     "params": {"scaling": "jacobi", "scale_mm": 10.0, "barrier_floor": 1e-3}}
+  ]},
+  "validate": {"metrics": ["nodal_error", "collapse_percent_error", "admissibility", "physics_residual"]}
+}

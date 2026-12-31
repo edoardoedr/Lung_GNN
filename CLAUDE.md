@@ -11,6 +11,7 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 | [RUNBOOK.md](RUNBOOK.md) | the server commands to run next, in order, ready to copy (keep it current) |
 | [results/RESULTS.md](results/RESULTS.md) | the results: trainings, evaluations, what they decided (dated); the final table at the top |
 | [results/PER_PATIENT.md](results/PER_PATIENT.md) | every patient's values per run (generated from `results/csv/`) |
+| [results/STATISTICS.md](results/STATISTICS.md) | paired statistics per patient, mesh quality, cost, missing evaluations (generated) |
 | `GNN_PLAN.md` in `../lung_collapse` | the plan: data, generator, features, models, losses, evaluation protocol, milestones (section numbers quoted in the code) |
 | this file | how to work here, environments, architecture, implementation notes |
 
@@ -20,11 +21,13 @@ Guidance for Claude Code in this repository: the GNN surrogate of the `eurelaps_
 - **No commits unless asked.** The user commits themself.
 - Results the user pastes (train_status, main_evaluate, cache_status, ...) go into `results/RESULTS.md` (dated,
   newest first, the numbers as printed; the current picture at the top kept up to date).
-- **Every result CSV the user attaches**: copy it into `results/csv/` (its own name). A collect_results.py
-  `results_*.csv` also goes into `files` of `results/runs.json` (a new run into `runs`: data, loss, mirror), then
-  `python3 scripts/results_tables.py` rewrites `results/PER_PATIENT.md` and the **final table** of RESULTS.md
-  (between `<!-- final-table -->` markers): never edit those two by hand; comment the new rows in RESULTS.md. QC
-  CSVs (`qc_*.csv`) stay out of runs.json (the script reads collect_results CSVs only).
+- **New results**: `python3 scripts/update_results.py` on the Mac (`--dry-run`: only what is new) collects every new
+  evaluation from the server through `hub`, saves it in `results/csv/results_<date>.csv`, updates `results/runs.json` and
+  rewrites the **final table** of RESULTS.md (between `<!-- final-table -->` markers), `results/PER_PATIENT.md` and
+  `results/STATISTICS.md`: never edit those by hand. Then check the labels of the runs it added and comment the new rows in
+  RESULTS.md. The final table's columns are the user's: do not change them. The questions of STATISTICS.md are the
+  `comparisons` of runs.json. A CSV the user attaches: into `results/csv/` (its own name) and `files`, then
+  `python3 scripts/results_tables.py`. QC CSVs (`qc_*.csv`) stay out of runs.json.
 - **Do not install anything on the Mac** outside the conda envs (`lungfem` has torch and `eurelaps_lung` editable).
 - The physics belongs to `eurelaps_lung` (the `lung_collapse` repository), not here: the features call its gravity
   functions, the physics losses its `CollapseResidual`. A physics change goes there (with its tests), and the
@@ -94,7 +97,9 @@ python main_evaluate.py --config configs/evaluate/cohort_{fem,real,real_fit}_fra
 python main_evaluate.py --config configs/evaluate/val.json [--set split=train max_frames=5000]       # every run on its own split
 python scripts/freeze_frames.py RUN_DIR --out FILE.json                      # the frame set of a training that did not freeze it (data.cache.frames_from)
 python scripts/collect_results.py --eval EVAL_DIR --runs RUNS_DIR --names N [N ...] --out FILE.csv   # every result in one CSV (for RESULTS.md)
-python3 scripts/results_tables.py                                   # results/csv/* -> PER_PATIENT.md + the final table of RESULTS.md (Mac, plain Python)
+python3 scripts/results_tables.py                                   # results/csv/* -> PER_PATIENT.md, STATISTICS.md + the final table of RESULTS.md (Mac, plain Python)
+python3 scripts/update_results.py [--dry-run]                       # the new evaluations from the server (hub), then results_tables.py
+/opt/miniconda3/envs/lungfem/bin/python tests/test_results.py    # the results scripts (statistics vs scipy, collection, tables)
 python scripts/export_model.py RUN_DIR [--check-lung LUNG_DIR]               # model file: plain torch + training ranges
 python main_predict.py --gnn MODEL --config PATIENT.json --collapse 40|target | --p0 300 [--frames N]   # prediction only
 /opt/miniconda3/envs/lungfem/bin/python tests/test_inference.py   # conversion, static in memory, predict end to end, evaluate

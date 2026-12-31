@@ -1,0 +1,13 @@
+{
+  "_comment": "Experiment 1 + the admissibility term (exp1_admissible.json's loss: weight ramped to 0.1 over 20 epochs) on the IDC + LUNA16 lungs, on exactly the runs exp1_luna16 trained on and its validation frames (data.cache.frames_from): the 10 mm admissibility row on the same data as the others (exp1_adm_v1 is IDC only). Against exp1_luna16: the admissibility term alone; against exp2_luna16: admissibility vs physics. Keys: configs/README.md",
+  "extends": "exp1_luna16.json",
+  "run_name": "exp1_admissible_luna16",
+  "data": {
+    "cache": {"frames_from": "/home/jovyan/Dataset_Lungs/GNN/frames/exp1_luna16.json"}
+  },
+  "loss": {"terms": [
+    {"type": "data_mse", "weight": 1.0, "params": {"scale_mm": 10.0, "surface_weight": 2.0}},
+    {"type": "admissibility", "weight": {"schedule": "linear", "from": 0.0, "to": 0.1, "epochs": [0, 20]},
+     "params": {"margin": 0.01}}
+  ]}
+}

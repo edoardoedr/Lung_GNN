@@ -70,18 +70,12 @@ python main_evaluate.py --config configs/evaluate/cohort_real_fit_fraction.json 
   `cohort_real_fraction_adm_v1`. Two earlier attempts beside exp2_fraction ran out of GPU memory (12:06, 16:24 UTC;
   jobs D, D2: RESULTS.md "exp1_admissible_fraction").
 
-After each group of evaluations: one CSV (a new name each time, never `-f` over an old one), into `results/csv/`,
-`results/runs.json`, then `python3 scripts/results_tables.py` on the Mac:
-
-```bash
-python scripts/collect_results.py --eval $G/eval --runs $G/runs \
-  --names val_fraction_v1 cohort_fem_fraction_v1 cohort_real_fraction_v1 cohort_real_fit_fraction_v1 \
-  --out $G/results_fraction_v1.csv
-```
+After each group of evaluations, on the Mac: `python3 scripts/update_results.py` (collects, downloads, rewrites the final
+table, PER_PATIENT.md, STATISTICS.md).
 
 ## 2. Next to launch (NEXT.md "To do", in order; commands when the code is there)
 
-- [ ] exp1_admissible_luna16 (proposed: the 10 mm admissibility row on IDC + LUNA16 as the others; ~4 h).
+- [ ] exp1_admissible_luna16 (config ready 2026-12-31: the 10 mm admissibility row on IDC + LUNA16 as the others; ~5 h).
 - [ ] **F** GeoTransolver, 10 mm then 3.5 mm (phase C, code written 2026-12-29): `~/queues/geotransolver.sh` waits
   for job E, then the contract test (`tests/test_models.py` on the real PhysicsNeMo, log
   `$G/runs/geotransolver_contract.log`), and per mesh smoke → training → four evaluations
@@ -91,16 +85,14 @@ python scripts/collect_results.py --eval $G/eval --runs $G/runs \
   hub -p /private/tmp/claude-501/s/381012320758/scratchpad/geotransolver.sh queues/geotransolver.sh
   hub -b geotransolver_20261229 'bash ~/queues/geotransolver.sh'
   ```
-  Then: `collect_results.py --eval $G/eval --runs $G/runs --names val_geotransolver_v1 cohort_fem_geotransolver_v1 cohort_real_geotransolver_v1
-  cohort_real_fit_geotransolver_v1 --out $G/results_geotransolver_v1.csv` (and the fraction ones).
+  Then `python3 scripts/update_results.py` on the Mac.
   Its contract test skips (exit 0) without `GNN_TEST_CASE`; done by hand on 2026-12-31 on the server's CPU: 11 passed,
   GeoTransolver on the real PhysicsNeMo.
-- [ ] **G** GINO, 10 mm then 3.5 mm (phase D, code written 2026-12-31): `~/queues/gino.sh` (on the server, not started)
-  waits for job F, then the contract test, and per mesh smoke → training → four evaluations (`*_gino_v1`,
+- [ ] **G** GINO, 10 mm then 3.5 mm (phase D, code written 2026-12-31): `~/queues/gino.sh`, hub job
+  `gino_20261231`, started 2026-12-31 11:37 UTC: waits for job F (pid 58509), then the contract test, and per mesh smoke → training → four evaluations (`*_gino_v1`,
   `*_fraction_gino_v1`). neuraloperator is in `lunggnn` (the env before: `~/queues/lunggnn_before_neuralop.txt`). It
-  needs the code pushed before job F ends (E, F and G pull by themselves):
+  pulls by itself when its turn comes (0987355 or later: the 5 mm latent grid at 3.5 mm). Started with:
   ```bash
   hub -b gino_20261231 'bash ~/queues/gino.sh'
   ```
-  Then: `collect_results.py --eval $G/eval --runs $G/runs --names val_gino_v1 cohort_fem_gino_v1 cohort_real_gino_v1
-  cohort_real_fit_gino_v1 --out $G/results_gino_v1.csv` (and the fraction ones).
+  Then `python3 scripts/update_results.py` on the Mac.

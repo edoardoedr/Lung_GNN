@@ -1,5 +1,5 @@
 {
-  "_comment": "Input of scripts/results_tables.py: the result CSVs pasted by the user (collect_results.py, kept in results/csv/), read in this order (a later file replaces an earlier one for the same run and evaluation kind), the runs of the final table (in table order) and the reference patients / FEM references of the cohort. Add a new CSV to files and a new run to runs (net: the network and mesh, default MGN 128x15, 10 mm; model: fast (default) or fraction, the FEM reference), then run the script.",
+  "_comment": "Input of scripts/results_tables.py, kept by scripts/update_results.py: the result CSVs (results/csv/), read in this order (a later file replaces an earlier one for the same run and evaluation kind), the runs of the final table (in table order; net: the network and mesh, default MGN 128x15, 10 mm; model: fast (default) or fraction, the FEM reference), the reference patients / FEM references of the cohort, the comparisons of STATISTICS.md.",
   "files": [
     "csv/results_v2.csv",
     "csv/results_v2_exp3.csv",
@@ -7,11 +7,22 @@
     "csv/results_v3.csv",
     "csv/results_transolver_v1.csv",
     "csv/results_fraction_v1.csv",
-    "csv/results_fraction_transolver_v1.csv"
+    "csv/results_fraction_transolver_v1.csv",
+    "csv/results_2026-12-31.csv"
   ],
   "reference_lungs": [
-    "cohort_karl01", "cohort_karl02", "cohort_karl04", "cohort_karl06", "cohort_karl08", "cohort_karl17",
-    "cohort_karl19", "cohort_karl20", "cohort_karl24", "cohort_patient_1", "cohort_patient_10", "cohort_patient_3"
+    "cohort_karl01",
+    "cohort_karl02",
+    "cohort_karl04",
+    "cohort_karl06",
+    "cohort_karl08",
+    "cohort_karl17",
+    "cohort_karl19",
+    "cohort_karl20",
+    "cohort_karl24",
+    "cohort_patient_1",
+    "cohort_patient_10",
+    "cohort_patient_3"
   ],
   "_reference_lungs": "the 12 cohort patients of the FEM fast / fraction comparison (the 16 without karl10, karl18, karl23, patient_2)",
   "fem_references": [
@@ -29,11 +40,29 @@
     {"run": "exp1_mirror_v1", "data": "IDC", "loss": "data", "mirror": "yes"},
     {"run": "exp1_luna16", "data": "IDC + LUNA16, ~480 patients", "loss": "data", "mirror": "yes"},
     {"run": "exp2_luna16", "data": "IDC + LUNA16", "loss": "data + physics 0→0.1", "mirror": "yes"},
-    {"run": "exp_no_transolver_fast", "net": "Transolver 128x6, 10 mm", "data": "IDC + LUNA16", "loss": "data",
-     "mirror": "yes"},
-    {"run": "exp1_fraction", "model": "fraction", "net": "MGN 128x15, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)",
-     "loss": "data", "mirror": "yes"},
-    {"run": "exp_no_transolver_fraction", "model": "fraction", "net": "Transolver 128x6, 3.5 mm + trees",
-     "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"}
-  ]
+    {"run": "exp_no_transolver_fast", "net": "Transolver 128x6, 10 mm", "data": "IDC + LUNA16", "loss": "data", "mirror": "yes"},
+    {"run": "exp1_fraction", "model": "fraction", "net": "MGN 128x15, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"},
+    {"run": "exp_no_transolver_fraction", "model": "fraction", "net": "Transolver 128x6, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"}
+  ],
+  "comparisons": [
+    {"family": "data", "question": "mirror augmentation", "a": "exp1_mirror_v1", "b": "exp1_v1"},
+    {"family": "data", "question": "+ LUNA16 lungs", "a": "exp1_luna16", "b": "exp1_mirror_v1"},
+    {"family": "network", "question": "Transolver vs MGN, 10 mm", "a": "exp_no_transolver_fast", "b": "exp1_luna16"},
+    {"family": "network", "question": "GeoTransolver vs MGN, 10 mm", "a": "exp_no_geotransolver_fast", "b": "exp1_luna16"},
+    {"family": "network", "question": "GINO vs MGN, 10 mm", "a": "exp_no_gino_fast", "b": "exp1_luna16"},
+    {"family": "network", "question": "GeoTransolver vs Transolver, 10 mm", "a": "exp_no_geotransolver_fast", "b": "exp_no_transolver_fast"},
+    {"family": "network", "question": "GINO vs Transolver, 10 mm", "a": "exp_no_gino_fast", "b": "exp_no_transolver_fast"},
+    {"family": "network", "question": "Transolver vs MGN, 3.5 mm", "a": "exp_no_transolver_fraction", "b": "exp1_fraction"},
+    {"family": "network", "question": "GeoTransolver vs MGN, 3.5 mm", "a": "exp_no_geotransolver_fraction", "b": "exp1_fraction"},
+    {"family": "network", "question": "GINO vs MGN, 3.5 mm", "a": "exp_no_gino_fraction", "b": "exp1_fraction"},
+    {"family": "network", "question": "GeoTransolver vs Transolver, 3.5 mm", "a": "exp_no_geotransolver_fraction", "b": "exp_no_transolver_fraction"},
+    {"family": "network", "question": "GINO vs Transolver, 3.5 mm", "a": "exp_no_gino_fraction", "b": "exp_no_transolver_fraction"},
+    {"family": "loss", "question": "physics, MGN, 10 mm", "a": "exp2_luna16", "b": "exp1_luna16"},
+    {"family": "loss", "question": "admissibility, MGN, 10 mm", "a": "exp1_admissible_luna16", "b": "exp1_luna16"},
+    {"family": "loss", "question": "physics, MGN, 3.5 mm", "a": "exp2_fraction", "b": "exp1_fraction"},
+    {"family": "loss", "question": "admissibility, MGN, 3.5 mm", "a": "exp1_admissible_fraction", "b": "exp1_fraction"},
+    {"family": "mesh", "question": "3.5 mm + trees vs 10 mm, MGN", "a": "exp1_fraction", "b": "exp1_luna16", "kinds": ["real", "fit"]},
+    {"family": "mesh", "question": "3.5 mm + trees vs 10 mm, Transolver", "a": "exp_no_transolver_fraction", "b": "exp_no_transolver_fast", "kinds": ["real", "fit"]}
+  ],
+  "_comparisons": "the questions of STATISTICS.md: A against B, patient by patient; family: network | loss | data | mesh (the correction for several tests is within a family); kinds: val, fem, real, fit (default all). A run without results yet is listed there as waiting. The physics-informed operator: add it here once chosen (exp_no_<best>_fast_phys against exp_no_<best>_fast, and against exp2_luna16)"
 }
