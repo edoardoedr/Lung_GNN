@@ -12,7 +12,8 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 9 | 1.93 | 2.27 | -0.34 [-0.57, -0.12] | 9/9 | 0.004 | 0.008 | **A better** |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 9 | 2.85 | 3.23 | -0.38 [-0.62, -0.13] | 8/9 | 0.008 | 0.008 | **A better** |
-| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 9 | 2.75 | 2.27 | +0.48 [+0.35, +0.61] | 0/9 | 0.004 | 0.004 | **A worse** |
+| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 9 | 2.75 | 2.27 | +0.48 [+0.35, +0.61] | 0/9 | 0.004 | 0.008 | **A worse** |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 9 | 3.78 | 3.23 | +0.56 [+0.47, +0.64] | 0/9 | 0.004 | 0.008 | **A worse** |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 9 | 2.50 | 2.72 | -0.21 [-0.38, -0.04] | 8/9 | 0.027 | 0.055 | no difference shown |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 9 | 2.27 | 2.50 | -0.23 [-0.49, +0.03] | 6/9 | 0.055 | 0.055 | no difference shown |
 
@@ -22,7 +23,8 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 9 | 0.93 | 0.94 | -0.02 [-0.08, +0.05] | 5/9 | 0.652 | 0.719 | no difference shown |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 9 | 1.95 | 1.90 | +0.05 [-0.09, +0.18] | 4/9 | 0.359 | 0.719 | no difference shown |
-| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 9 | 1.23 | 0.94 | +0.29 [+0.25, +0.33] | 0/9 | 0.004 | 0.004 | **A worse** |
+| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 9 | 1.23 | 0.94 | +0.29 [+0.25, +0.33] | 0/9 | 0.004 | 0.008 | **A worse** |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 9 | 2.63 | 1.90 | +0.72 [+0.65, +0.80] | 0/9 | 0.004 | 0.008 | **A worse** |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 9 | 1.02 | 1.08 | -0.06 [-0.14, +0.03] | 6/9 | 0.164 | 0.164 | no difference shown |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 9 | 0.94 | 1.02 | -0.08 [-0.15, -0.01] | 8/9 | 0.020 | 0.039 | **A better** |
 
@@ -33,6 +35,7 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 16 | 3.64 | 4.29 | -0.65 [-0.85, -0.45] | 16/16 | < 0.001 | < 0.001 | **A better** | -0.62 [-0.86, -0.37] |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 16 | 5.23 | 5.80 | -0.57 [-0.93, -0.21] | 13/16 | 0.006 | 0.006 | **A better** | -0.65 [-1.05, -0.25] |
 | Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 16 | 4.58 | 4.29 | +0.29 [+0.19, +0.39] | 1/16 | < 0.001 | < 0.001 | **A worse** | +0.28 [+0.16, +0.41] |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 16 | 6.16 | 5.80 | +0.36 [+0.20, +0.51] | 1/16 | < 0.001 | < 0.001 | **A worse** | +0.31 [+0.16, +0.46] |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 16 | 5.04 | 5.79 | -0.75 [-1.18, -0.32] | 13/16 | 0.002 | 0.002 | **A better** | -0.75 [-1.30, -0.20] |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 16 | 4.29 | 5.04 | -0.75 [-1.14, -0.37] | 16/16 | < 0.001 | < 0.001 | **A better** | -0.79 [-1.29, -0.29] |
 
@@ -43,6 +46,7 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 16 | 1.66 | 1.79 | -0.13 [-0.23, -0.04] | 11/16 | 0.013 | 0.026 | **A better** | -0.14 [-0.23, -0.06] |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 16 | 3.13 | 3.03 | +0.10 [-0.03, +0.23] | 6/16 | 0.159 | 0.159 | no difference shown | +0.05 [-0.09, +0.19] |
 | Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 16 | 2.05 | 1.79 | +0.26 [+0.19, +0.34] | 1/16 | < 0.001 | < 0.001 | **A worse** | +0.29 [+0.21, +0.37] |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 16 | 3.47 | 3.03 | +0.44 [+0.25, +0.62] | 1/16 | < 0.001 | < 0.001 | **A worse** | +0.39 [+0.21, +0.57] |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 16 | 2.15 | 2.48 | -0.33 [-0.58, -0.09] | 15/16 | 0.001 | 0.001 | **A better** | -0.34 [-0.67, -0.01] |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 16 | 1.79 | 2.15 | -0.36 [-0.49, -0.23] | 15/16 | < 0.001 | < 0.001 | **A better** | -0.38 [-0.55, -0.20] |
 
@@ -52,7 +56,8 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 15 | 8.02 | 7.92 | +0.10 [-0.12, +0.32] | 7/15 | 0.847 | 0.847 | no difference shown | +0.13 [-0.13, +0.39] |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 14 | 7.62 | 7.13 | +0.49 [+0.06, +0.92] | 3/14 | 0.030 | 0.059 | no difference shown | +0.49 [-0.02, +0.99] |
-| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 15 | 7.59 | 7.92 | -0.33 [-0.57, -0.09] | 12/15 | 0.008 | 0.008 | **A better** | -0.34 [-0.56, -0.11] |
+| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 15 | 7.59 | 7.92 | -0.33 [-0.57, -0.09] | 12/15 | 0.008 | 0.017 | **A better** | -0.34 [-0.56, -0.11] |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 14 | 7.40 | 7.13 | +0.27 [-0.15, +0.70] | 6/14 | 0.268 | 0.268 | no difference shown | +0.19 [-0.23, +0.62] |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 15 | 8.12 | 8.40 | -0.28 [-0.71, +0.14] | 11/15 | 0.121 | 0.241 | no difference shown | -0.49 [-0.93, -0.06] |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 16 | 8.20 | 8.61 | -0.41 [-0.95, +0.13] | 10/16 | 0.144 | 0.241 | no difference shown | -0.30 [-0.69, +0.09] |
 | Mesh | 3.5 mm + trees vs 10 mm, MGN | exp1_fraction | exp1_luna16 | 14 | 7.13 | 7.74 | -0.61 [-1.06, -0.15] | 12/14 | 0.011 | 0.021 | **A better** | -0.62 [-1.14, -0.09] |
@@ -64,7 +69,8 @@ How to read: [mm], lower is better. A and B are means over the **patients** both
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Network | Transolver vs MGN, 10 mm | exp_no_transolver_fast | exp1_luna16 | 16 | 7.99 | 7.76 | +0.23 [-0.31, +0.76] | 8/16 | 0.900 | 0.900 | no difference shown | -0.02 [-0.21, +0.18] |
 | Network | Transolver vs MGN, 3.5 mm | exp_no_transolver_fraction | exp1_fraction | 16 | 8.33 | 7.91 | +0.42 [-0.18, +1.02] | 4/16 | 0.130 | 0.259 | no difference shown | +0.08 [-0.36, +0.51] |
-| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 16 | 7.62 | 7.76 | -0.15 [-0.42, +0.13] | 11/16 | 0.175 | 0.175 | no difference shown | -0.35 [-0.58, -0.13] |
+| Loss | physics, MGN, 10 mm | exp2_luna16 | exp1_luna16 | 16 | 7.62 | 7.76 | -0.15 [-0.42, +0.13] | 11/16 | 0.175 | 0.351 | no difference shown | -0.35 [-0.58, -0.13] |
+| Loss | physics, MGN, 3.5 mm | exp2_fraction | exp1_fraction | 16 | 8.06 | 7.91 | +0.15 [-0.21, +0.51] | 8/16 | 0.348 | 0.351 | no difference shown | +0.01 [-0.37, +0.40] |
 | Training data | mirror augmentation | exp1_mirror_v1 | exp1_v1 | 16 | 7.97 | 8.30 | -0.33 [-0.80, +0.14] | 11/16 | 0.252 | 0.252 | no difference shown | -0.25 [-0.68, +0.18] |
 | Training data | + LUNA16 lungs | exp1_luna16 | exp1_mirror_v1 | 16 | 7.76 | 7.97 | -0.21 [-0.47, +0.05] | 13/16 | 0.058 | 0.115 | no difference shown | -0.21 [-0.43, +0.00] |
 | Mesh | 3.5 mm + trees vs 10 mm, MGN | exp1_fraction | exp1_luna16 | 16 | 7.91 | 7.76 | +0.15 [-0.73, +1.02] | 9/16 | 0.900 | 1.000 | no difference shown | -0.47 [-1.08, +0.15] |
@@ -91,6 +97,7 @@ A = the network's ASSD to the real collapsed lung, B = the ASSD of the FEM it re
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | 1 | 15 | 8.02 | 7.97 | +0.05 [-0.28, +0.38] | 10/15 | 0.524 | no difference shown | +0.17 [-0.18, +0.53] |
 | exp1_fraction | MGN 128x15, 3.5 mm + trees | 2 | 14 | 7.13 | 7.02 | +0.11 [-0.46, +0.68] | 7/14 | 0.952 | no difference shown | +0.07 [-0.60, +0.74] |
 | exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 2 | 14 | 7.62 | 7.02 | +0.60 [+0.16, +1.04] | 3/14 | 0.011 | **A worse** | +0.56 [+0.03, +1.08] |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | 2 | 14 | 7.40 | 7.02 | +0.38 [-0.35, +1.11] | 6/14 | 0.463 | no difference shown | +0.26 [-0.57, +1.10] |
 
 ### At the fitted loads (fit)
 
@@ -109,6 +116,7 @@ A = the network's ASSD to the real collapsed lung, B = the ASSD of the FEM it re
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | 0 | 16 | 7.99 | 7.28 | +0.71 [-0.19, +1.62] | 5/16 | 0.105 | no difference shown | +0.28 [-0.10, +0.67] |
 | exp1_fraction | MGN 128x15, 3.5 mm + trees | 0 | 16 | 7.91 | 6.72 | +1.19 [+0.14, +2.25] | 5/16 | 0.025 | **A worse** | +0.68 [-0.15, +1.50] |
 | exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 0 | 16 | 8.33 | 6.72 | +1.61 [+0.19, +3.03] | 2/16 | < 0.001 | **A worse** | +0.75 [+0.22, +1.29] |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | 0 | 16 | 8.06 | 6.72 | +1.34 [+0.17, +2.51] | 2/16 | 0.005 | **A worse** | +0.69 [+0.02, +1.35] |
 
 ## 3. Mesh quality and secondary errors
 
@@ -131,6 +139,7 @@ Means over the frames.
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | 1800 | 1.93 | 4.23 | 0.67 | 12 % | 0.42 | 81.0 |
 | exp1_fraction | MGN 128x15, 3.5 mm + trees | 1000 | 3.20 | 7.58 | 1.85 | 50 % | 477.16 | 3726.6 |
 | exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 1000 | 2.83 | 6.46 | 2.07 | 45 % | 102.36 | 2232.3 |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | 1000 | 3.77 | 9.01 | 4.43 | 2 % | 0.56 | 64.4 |
 
 ### Cohort
 
@@ -149,6 +158,7 @@ Means over the frames.
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | 3187 | 3.64 | 9.00 | 1.16 | 9 % | 0.52 | 192.6 |
 | exp1_fraction | MGN 128x15, 3.5 mm + trees | 2993 | 5.71 | 14.89 | 3.42 | 57 % | 1151.55 | 8650.1 |
 | exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 2993 | 5.14 | 12.49 | 3.01 | 48 % | 111.76 | 3704.3 |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | 2993 | 6.06 | 15.21 | 4.58 | 5 % | 63.44 | 424.2 |
 
 ## 4. Cost
 
@@ -167,8 +177,9 @@ Training on the server's A100, validation excluded, sometimes beside other jobs 
 | exp1_luna16 | MGN 128x15, 10 mm | 2.34 M | 2.9 | 4.8 |  | 0.5 | 0.6 |
 | exp2_luna16 | MGN 128x15, 10 mm | 2.34 M | 4.3 | 7.1 |  | 0.5 | 0.6 |
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | 1.16 M | 2.2 | 3.6 | 1.3 | 0.5 | 0.6 |
-| exp1_fraction | MGN 128x15, 3.5 mm + trees | 2.34 M | 10.0 | 16.6 | 42.5 | 9.3 | 9.5 |
-| exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 1.16 M | 2.6 | 4.4 | 9.9 | 8.8 | 8.8 |
+| exp1_fraction | MGN 128x15, 3.5 mm + trees | 2.34 M | 10.0 | 16.6 | 42.5 | 8.5 | 8.9 |
+| exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | 1.16 M | 2.6 | 4.4 | 9.9 | 8.4 | 8.6 |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | 2.34 M | 32.1 | 53.5 | 43.0 | 8.4 | 8.7 |
 
 ## 5. Waiting for results
 
@@ -176,7 +187,6 @@ Runs of the planned comparisons without an evaluation yet:
 
 - exp1_admissible_fraction: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation
 - exp1_admissible_luna16: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation
-- exp2_fraction: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation
 - exp_no_geotransolver_fast: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation
 - exp_no_geotransolver_fraction: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation
 - exp_no_gino_fast: cohort vs FEM, cohort vs real, fitted loads, cohort vs real, validation

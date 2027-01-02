@@ -11,9 +11,11 @@ import numpy as np
 import torch
 
 from ..data import build_data
+from ..data.static import residual_ram
 from ..losses import CompositeLoss
 from ..models import build_model
 from ..registry import METRICS
+from ..runner import memory_limit
 from . import checkpoint, optim
 
 log = logging.getLogger(__name__)
@@ -97,6 +99,40 @@ class CSVLog:
             csv.DictWriter(f, self.keys).writerow(row)
 
 
+def check_residual_ram(cfg, data, loss_fn, val_loss, metrics, device, limit=None):
+    """Refuse a training whose physics residuals would take more than data.residual_ram_fraction of the RAM
+    (runner.memory_limit: the container's). 2027-01-02: exp1_admissible_fraction, residual_cache null, kept every
+    one of ~5500 3.5 mm residuals; its process grew to 105 GB and the container was restarted at its 128 GB limit,
+    twice, every job on the server with it. Returns the estimate (None: no residual in RAM, or no check)."""
+    frac = cfg.data.residual_ram_fraction
+    if frac is None:
+        return None
+    limit = limit or memory_limit()
+    if limit is None:
+        log.warning("residual RAM: the memory limit is unknown, not checked")
+        return None
+    mirror = cfg.data.augment.mirror
+    train = [(l, m) for l in data.split["train"] for m in ((False, True) if mirror else (False,))]
+    val = [(l, False) for l in data.split["val"]] if data.val_loader is not None else []
+    tv = [t.residual_variant() for _, t, _ in loss_fn.terms]
+    vv = ([t.residual_variant() for _, t, _ in val_loss.terms] if val_loss is not None else []) + \
+         [m.residual_variant() for m in metrics.values()]
+    est = residual_ram(data.store, train, val, tv, vv, device)
+    if est is None:
+        return None
+    gb = 2 ** 30
+    log.info("residual RAM: %d residuals of up to %.0f MB, %d kept (data.residual_cache %s): %.1f GB of %.0f GB",
+             est["entries"], est["bytes_each"] / 2 ** 20, est["kept"], est["cap"], est["total"] / gb, limit / gb)
+    if est["total"] > frac * limit:
+        fit = int(frac * limit // max(est["bytes_each"], 1))
+        raise ValueError(
+            "residual RAM: %d residuals x %.0f MB = %.1f GB kept in RAM, more than data.residual_ram_fraction %.2f of "
+            "the %.0f GB this process may use (past the limit the container is killed, every job with it): set "
+            "data.residual_cache <= %d (an LRU: a residual dropped is rebuilt when needed)"
+            % (est["kept"], est["bytes_each"] / 2 ** 20, est["total"] / gb, frac, limit / gb, fit))
+    return est
+
+
 def run(cfg, run_dir, resume=False):
     """cfg: config.TrainConfig. Returns the best validation value (or the last training loss)."""
     torch.manual_seed(cfg.seed)
@@ -119,6 +155,7 @@ def run(cfg, run_dir, resume=False):
         loss_fn = CompositeLoss(cfg.loss, cfg.data.source != "loads", seed=cfg.seed, **ctx)
         val_loss = CompositeLoss(cfg.loss, True, balance=False, **ctx) if data.val_loader is not None else None
         metrics = {m: METRICS.build(m if isinstance(m, dict) else {"type": m}, **ctx) for m in cfg.validate.metrics}
+        check_residual_ram(cfg, data, loss_fn, val_loss, metrics, device)
         opt, sched = optim.build(model, cfg.optim)
         start, best = 0, math.inf
         if state is not None:

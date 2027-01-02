@@ -321,12 +321,15 @@ class DataConfig:
     residual_device_cache: int | None = 256   # physics residuals kept on the GPU (LRU, ~32 MB each); the rest in RAM
     residual_cache: int | None = None   # physics residuals kept in RAM (LRU; null: all; a rebuild ~1 s at 10 mm)
     static_cache: int | None = 256      # lungs kept per process, each loader worker its own (LRU; 3.5 mm ~8 MB each)
+    residual_ram_fraction: float | None = 0.5   # refuse a training whose residuals would take more of the RAM limit (null: no check)
 
     def __post_init__(self):
         if self.source not in ("online", "cache", "loads"):
             raise ValueError("data.source: online | cache | loads")
         if self.cache.frozen and self.source != "cache":
             raise ValueError("data.cache.freeze / frames_from: only with data.source \"cache\"")
+        if self.residual_ram_fraction is not None and not 0 < self.residual_ram_fraction <= 1:
+            raise ValueError("data.residual_ram_fraction: in (0, 1], or null (no check)")
 
 
 @dataclass

@@ -60,7 +60,7 @@ python main_evaluate.py --config configs/evaluate/cohort_real_fit_fraction.json 
 - [x] (2026-12-29 16:11 UTC: val 2.83, cohort vs FEM 5.14, real 7.62 / fit 8.33; `results_fraction_transolver_v1.csv`) **B** `transolver_fraction_20261229` (`transolver_fraction.sh`), 4d: Transolver fraction
   (`configs/train/exp_no_transolver_fraction.json`, exp1_fraction's loss, budget and frames). Smoke exit 0, step_s
   0.238 beside the generation; training since 08:35 UTC (log `$G/runs/exp_no_transolver_fraction.log`).
-- [ ] **C** `exp2_fraction_20261229` (`exp2_fraction.sh`), 4e: after 4b, exp2_fraction full length (100 x 500, ~55 h
+- [x] (2026-12-31: finished 19:00 UTC, val 3.77; 4f exit 0 at 19:36; `results_2027-01-01.csv`) **C** `exp2_fraction_20261229` (`exp2_fraction.sh`), 4e: after 4b, exp2_fraction full length (100 x 500, ~55 h
   at 3.78 s / step; the user, 2026-12-29), log `$G/runs/exp2_fraction.log`; then, once every other job is done, 4f:
   `val_fraction_v2` (Transolver fraction, exp2_fraction) and `cohort_fem_fraction_v2`, `cohort_real_fit_fraction_v2`,
   `cohort_real_fraction_v2` on every `exp*_fraction`.
@@ -68,7 +68,27 @@ python main_evaluate.py --config configs/evaluate/cohort_real_fit_fraction.json 
   sequence): waits for job C (exp2_fraction, then 4f; ~1 Jan), then exp1_admissible_fraction alone on the GPU (~17 h)
   and its evaluations `val_fraction_adm_v1`, `cohort_fem_fraction_adm_v1`, `cohort_real_fit_fraction_adm_v1`,
   `cohort_real_fraction_adm_v1`. Two earlier attempts beside exp2_fraction ran out of GPU memory (12:06, 16:24 UTC;
-  jobs D, D2: RESULTS.md "exp1_admissible_fraction").
+  jobs D, D2: RESULTS.md "exp1_admissible_fraction"). **Killed at epoch 4 by the server restart of 2026-12-31 21:17
+  UTC** (F and G too): `last.pt` = epoch 3.
+- [ ] **Lanes** (the user, 2027-01-01: two lanes in parallel on the GPU; scripts `~/queues/lanes_common.sh`,
+  `lane1.sh`, `lane2.sh`, copies in the Mac's scratchpad; both with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`),
+  started 2027-01-01 17:56 UTC at commit 5ba9fb0 (the sequential `after_restart.sh` was not launched):
+  - **lane1_20270101**: exp1_admissible_fraction `--resume` from epoch 4 (log appended, ~16 h), its four
+    `*_fraction_adm_v1` evaluations (marker `lane1_adm.done`), then GeoTransolver 3.5 mm (smoke, training,
+    `*_fraction_geotransolver_v1`).
+  - **lane2_20270101**: once admissible has done an epoch after the resume and 15 GB are free: the contract test
+    (`$G/runs/operators_contract.log`, GPU), GeoTransolver 10 mm (`*_geotransolver_v1`), GINO 10 mm (`*_gino_v1`);
+    then, once lane 1's admissible part is over and 30 GB are free, GINO 3.5 mm (`*_fraction_gino_v1`).
+  - Jobs F (`geotransolver.sh`) and G (`gino.sh`) are replaced by the lanes: not to be relaunched.
+  - **Both killed by a server restart at 2027-01-01 20:00 UTC**. Done before it: contract test 11/11 ✅, GeoTransolver
+    10 mm smoke ✅ (step_s 0.44). `last.pt`: admissible epoch 6, GeoTransolver 10 mm epoch 16. To resume:
+    `lane1.sh` as it is (it resumes admissible) and `lane2b.sh` (GeoTransolver 10 mm `--resume`, then as lane2.sh
+    without the contract test): `hub -p .../lane2b.sh queues/lane2b.sh`, then
+    `hub -b lane1_20270102 'bash ~/queues/lane1.sh'` and `hub -b lane2b_20270102 'bash ~/queues/lane2b.sh'`.
+    **Relaunched 2027-01-02 07:57 UTC** (the user), commit 5ba9fb0: jobs `lane1_20270102`, `lane2b_20270102`.
+  - 2027-01-02 09:37 UTC: `lane1_20270102` stopped (admissible filled the container's 128 GB RAM: `residual_cache`
+    null, the likely cause of the restarts); **`lane1b_20270102`** (`~/queues/lane1b.sh`) resumes it from epoch 9 with
+    `residual_cache` 256 / `residual_device_cache` 64, then its evaluations and GeoTransolver 3.5 mm.
 
 After each group of evaluations, on the Mac: `python3 scripts/update_results.py` (collects, downloads, rewrites the final
 table, PER_PATIENT.md, STATISTICS.md).

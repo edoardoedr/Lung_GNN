@@ -25,6 +25,10 @@ class Metric:
     def __init__(self, params, store=None, device="cpu", dtype=None):
         self.params, self.store, self.device, self.dtype = params, store, device, dtype
 
+    def residual_variant(self):
+        """The (dtype, barrier_floor) of the CollapseResidual this metric asks the store for; None: none."""
+        return None
+
     def __call__(self, U, batch):
         """{name: [value per graph]}."""
         raise NotImplementedError
@@ -84,6 +88,9 @@ class SurfaceDistance(Metric):
 class AdmissibilityMetric(Metric):
     needs_target = False
 
+    def residual_variant(self):
+        return self.dtype or torch.float32, None
+
     def __call__(self, U, batch):
         out = dict(J_min=[], tets_below_phi=[], tets_inverted=[])
         for info, Ug in zip(batch.graphs, batch.split(U)):
@@ -102,6 +109,9 @@ class PhysicsResidualMetric(Metric):
     @dataclass
     class Params:
         barrier_floor: float | None = 1e-3
+
+    def residual_variant(self):
+        return self.dtype or torch.float32, self.params.barrier_floor
 
     def __call__(self, U, batch):
         # mean_mm is NaN on a graph with an inverted tet (no residual there) and the aggregates skip NaN:

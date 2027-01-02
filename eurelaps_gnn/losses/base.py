@@ -14,5 +14,10 @@ class LossTerm:
     def __init__(self, params, store=None, device="cpu", dtype=None):
         self.params, self.store, self.device, self.dtype = params, store, device, dtype
 
+    def residual_variant(self):
+        """The (dtype, barrier_floor) of the CollapseResidual this term asks the store for; None: it asks none
+        (the check of the residuals' RAM, data.static.residual_ram)."""
+        return None
+
     def __call__(self, U, batch):
         raise NotImplementedError

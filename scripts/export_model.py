@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 """A training run -> one model file for main_predict.py and 3D Slicer (eurelaps_gnn/inference/export.py): plain
-torch weights (mgn_physicsnemo converted to mgn_torch), the feature spec, the normaliser, the training ranges.
+torch weights (mgn_physicsnemo converted to mgn_torch, transolver to transolver_torch), the feature spec, the
+normaliser, the training ranges. The file can be published: no code in it (torch.load weights_only=True), no folders, no
+lung names; the sha256 printed is the one to check after a download.
 
     python scripts/export_model.py RUN_DIR [--checkpoint best|last] [--out FILE] [--keep-type] [--check-lung DIR]
 

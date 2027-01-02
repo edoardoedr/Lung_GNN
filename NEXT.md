@@ -13,8 +13,8 @@ PER_PATIENT.md.
 
 | | MGN data | MGN + physics | MGN + admissibility | Transolver | GeoTransolver | GINO |
 |---|---|---|---|---|---|---|
-| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (code ✅, queued after E) | exp_no_gino_fast (queued, job G) |
-| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction (test running) | exp2_fraction (queued) | exp1_admissible_fraction (queued) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | exp_no_gino_fraction (queued, job G) |
+| **10 mm** (IDC + LUNA16, gen_v1) | exp1_luna16 ✅ | exp2_luna16 ✅ | exp1_adm_v1 (IDC only) | exp_no_transolver_fast ✅ | exp_no_geotransolver_fast (running, epoch 43, val 1.88) | exp_no_gino_fast (queued, job G) |
+| **3.5 mm** (fraction, gen_fraction_v1) | exp1_fraction ✅ | exp2_fraction ✅ | exp1_admissible_fraction (epoch 9, running, lane1b) | exp_no_transolver_fraction ✅ | exp_no_geotransolver_fraction (code ✅, queued) | exp_no_gino_fraction (queued, job G) |
 
 ## Done
 
@@ -49,10 +49,13 @@ PER_PATIENT.md.
 
 Running (RUNBOOK.md 1):
 
-- [ ] exp2_fraction (MGN + physics, 3.5 mm): ~58 h from 2026-12-29 18:00 UTC, then the 4f evaluations
-      (`val_fraction_v2`, `cohort_*_fraction_v2`) → CSV → tables.
-- [ ] exp1_admissible_fraction (MGN + admissibility, 3.5 mm): queued after exp2_fraction (~17 h), then its four
-      evaluations → CSV → tables.
+- [x] exp2_fraction (MGN + physics, 3.5 mm): finished 2026-12-31, val 3.77; 4f evaluations in the tables
+      (`results_2027-01-01.csv`): worse than exp1_fraction against the FEM, far more admissible (RESULTS.md).
+- [ ] exp1_admissible_fraction (MGN + admissibility, 3.5 mm): its unbounded residuals filled the container's 128 GB
+      RAM (the two restarts of 2026-12-31 / 2027-01-01); resumed 2027-01-02 09:38 UTC from epoch 9 with
+      `residual_cache` 256 (lane1b), then its four evaluations → `update_results.py`.
+- [x] RAM check of the residuals at a training's start (`data.residual_ram_fraction`, 2027-01-02; on the server with
+      the next pull).
 
 Then:
 
@@ -84,7 +87,9 @@ Then:
 - [ ] Learning curve of <best>; phase E (DeepONet): optional.
 - [ ] Why the operators gain against the FEM but not against the real lungs (Transolver 3.5 mm: −10 % vs FEM,
       +0.5 mm vs real as a prediction): per patient (PER_PATIENT.md), the q0 search (collapse gap), CZ vs HD.
-- [ ] `export_model.py` for the operators (today PhysicsNeMo MGN → plain torch only: 3D Slicer).
+- [x] `export_model.py` for the Transolver (2027-01-01: `models/transolver_torch.py`, plain torch; on the Mac equal to
+      PhysicsNeMo 2.3.0 with random weights). To do on the server: export the two trained runs with `--check-lung`.
+- [ ] `export_model.py` for GeoTransolver and GINO, if their results are worth it (3D Slicer).
 - [ ] Paper: the final table split by mesh (10 mm / 3.5 mm) and network, the per-patient tables, the ablations.
 - [ ] GPU planning: two 3.5 mm trainings do not fit beside exp2_fraction (its allocator keeps ~57 GB); the next
       parallel runs start with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` from the first epoch.

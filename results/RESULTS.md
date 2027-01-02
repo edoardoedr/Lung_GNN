@@ -42,6 +42,7 @@ patient's values in [PER_PATIENT.md](PER_PATIENT.md), the paired statistics, mes
 | exp_no_transolver_fast | Transolver 128x6, 10 mm | IDC + LUNA16 | data | yes | 1.93 ± 0.53 | 3.63 ± 1.41 | 0.93 ± 0.25 | 1.59 ± 0.44 | 7.34 ± 2.15 (6.55) | 7.16 ± 1.82 (6.53) | 3.64 ± 1.45 | 1.66 ± 0.54 | 8.02 ± 2.58 (7.34), 15 of 16 reached | 7.97 ± 2.53 (7.52), the same 15 |
 | exp1_fraction | MGN 128x15, 3.5 mm + trees | IDC + LUNA16 fraction (g4/g6/g8) | data | yes | 3.23 ± 0.84 | 5.60 ± 1.83 | 1.90 ± 0.45 | 2.89 ± 0.63 | 6.59 ± 2.08 (6.13) | 6.52 ± 1.39 (6.26) | 5.80 ± 2.24 | 3.03 ± 0.97 | 7.13 ± 2.52 (6.27), 14 of 16 reached | 7.02 ± 2.08 (6.78), the same 14 |
 | exp_no_transolver_fraction | Transolver 128x6, 3.5 mm + trees | IDC + LUNA16 fraction (g4/g6/g8) | data | yes | 2.85 ± 0.78 | 4.95 ± 1.41 | 1.95 ± 0.46 | 2.93 ± 0.56 | 7.08 ± 2.08 (6.29) | 6.52 ± 1.39 (6.26) | 5.23 ± 2.00 | 3.13 ± 0.97 | 7.62 ± 2.57 (6.99), 14 of 16 reached | 7.02 ± 2.08 (6.78), the same 14 |
+| exp2_fraction | MGN 128x15, 3.5 mm + trees | IDC + LUNA16 fraction (g4/g6/g8) | data + physics 0→0.1 | yes | 3.78 ± 1.02 | 5.91 ± 1.88 | 2.63 ± 0.75 | 3.27 ± 0.79 | 6.78 ± 2.39 (5.78) | 6.52 ± 1.39 (6.26) | 6.16 ± 2.39 | 3.47 ± 1.22 | 7.40 ± 2.98 (6.52), 14 of 16 reached | 7.02 ± 2.08 (6.78), the same 14 |
 
 References, FEM against the real lungs on the same 12 patients (ASSD, mean (median)):
 
@@ -65,6 +66,7 @@ The networks at the fitted loads (same 12, GNN / the FEM fit of its model: fitE_
 - exp_no_transolver_fast: 7.20 ± 2.19 (6.19) / 6.92 ± 1.88 (6.23)
 - exp1_fraction: 6.75 ± 2.21 (6.57) / 6.08 ± 1.25 (5.89)
 - exp_no_transolver_fraction: 6.83 ± 1.84 (6.41) / 6.08 ± 1.25 (5.89)
+- exp2_fraction: 6.77 ± 2.04 (6.15) / 6.08 ± 1.25 (5.89)
 <!-- /final-table -->
 
 The target of phase 2: a fraction network near loo_frac100b 6.52.
@@ -193,6 +195,25 @@ Hub job `exp2_fraction_queue_20261228b` (queued 2026-12-28 17:19 UTC): waited fo
 - **Training** (the user, 2026-12-29: full length; hub job `exp2_fraction_20261229`, started 12:02:37 UTC at commit
   0cb0370 after the test runs, beside the Transolver training): epoch 0 step_s 2.95, epoch 1 **4.87** (the test-set
   evaluations beside it), gpu_peak 29-32 GB, reserved 56.5; 40.6 min / epoch, ETA ~66 h (13:47 UTC read).
+- **Finished** 2026-12-31 ~19:00 UTC (exit 0), 100 / 100 epochs, 33.1 min / epoch once alone: val err **3.77 mm, p95
+  9.0** (epoch 99, also the best; epoch 9 5.36, epoch 39 4.14, epoch 84 3.78). exp1_fraction: 3.20 mm.
+- **4f evaluations** (2026-12-31 19:05-19:36 UTC, commit 5ba9fb0, all exit 0; `results/csv/results_2027-01-01.csv`
+  via `update_results.py`):
+
+  | | val (all 1000 frames) | cohort vs FEM (2993 frames) | real fit (16) | real loo (14) |
+  |---|---|---|---|---|
+  | exp1_fraction | 3.20 (v1) | 5.71, p95 14.89, inverted 1151.55 / frame | 7.91 | 7.13 |
+  | exp2_fraction | **3.77**, p95 9.01, inverted **0.56** / frame | 6.06, p95 15.21, inverted **63.44** | 8.06 | 7.40 |
+  | exp_no_transolver_fraction | 2.83, inverted 102.36 | 5.14, inverted 111.76 | 8.33 | 7.62 |
+
+  (val columns: err mean; frames with inverted tets: exp2_fraction 24 of 1000 val, 163 of 2993 cohort; exp1_fraction
+  1696 of 2993; the Transolver 447 / 1440.) The v2 rows of exp1_fraction and the Transolver equal their v1 ones
+  (the same checkpoints: reproduced).
+- **Reading**: as at 10 mm, the physics term costs accuracy against the FEM (STATISTICS.md, paired over patients:
+  val +0.56 mm [+0.47, +0.64], 0/9; cohort points +0.36 [+0.20, +0.51], 1/16; cohort ASSD +0.44) and buys
+  admissibility: inverted tets per cohort frame 1152 → 63 (frames with any: 57 % → 5 %). Against the real lungs it
+  does not help at 3.5 mm (fit 8.06 vs 7.91, loo 7.40 vs 7.13; at 10 mm exp2_luna16 was the best against the real
+  lungs, cohort 12 loo 6.87 vs exp1_luna16 7.21). Cohort 12: real loo 6.78 vs exp1_fraction 6.59 (FEM 6.52).
 
 ### exp1_admissible_fraction (data + admissibility, fraction model; 2026-12-29)
 
@@ -206,6 +227,37 @@ run 12.4. Not relaunched (the user decides): exp2_fraction keeps ~38-56 GB for i
   in use), **CUDA out of memory at 16:24** (exit 1): exp2_fraction held 57.75 GB (its caching allocator keeps its
   reserved 56-57 GB, not its 29-35 GB peak), this run 20.98. The four `*_adm_v1` evaluations then failed (no
   checkpoint). The two do not fit together while exp2_fraction runs as it was started.
+- **Third attempt** (job `exp1_admissible_fraction_20261229d`, in sequence after job C): training started
+  2026-12-31 19:37:54 UTC at commit **5ba9fb0**, alone on the GPU; one allocator warning at 19:48 (an allocation of
+  2.6 GB failed and was retried, the run went on); epochs 0-3 at 20-29 min each (train/total 1.39, 1.007, 0.754,
+  0.647). **Killed by a server restart at 21:17 UTC** (the container restarted: every hub job "died without exit
+  code", GeoTransolver and GINO queues included). `checkpoints/last.pt` = epoch 3: resumable (`--resume`).
+- **Fourth attempt** (lane `lane1_20270101`, commit 5ba9fb0, `--resume`, beside lane 2): resumed 2027-01-01 17:56 UTC
+  from epoch 4 (no "starting from scratch"); epoch 4 val **5.32 mm, p95 12.0** (train/total 0.649, 1661 s), epoch 5
+  3320 s (beside the contract test), epoch 6 1543 s, train/total 0.608, 0.594; gpu_peak 35.9-37.8 GB, reserved 39.5.
+  **Killed by another server restart at 2027-01-01 20:00 UTC** (container restarted, both lanes "died without exit
+  code"). `last.pt` = epoch 6 (19:47): resumable.
+- **Fifth attempt** (lane `lane1_20270102`, 2027-01-02 07:57 UTC, `--resume`, commit 5ba9fb0): epochs 7-9, epoch 9 val
+  **5.23 mm, p95 11.4** (train/total 0.523). At 09:35 UTC the container's RAM was at its **128 GB limit** (anon 122 GB),
+  the main process at 104.6 GB: `data.residual_cache` was null (the default), and the admissibility term builds each
+  training lung's `CollapseResidual`, so every one stayed in RAM (~5500 mirrored 3.5 mm lungs). exp2_fraction had the
+  bounds (256 / 64) and finished. **The likely cause of the two container restarts** (at epochs 4 and 7 of this run,
+  the RAM full again after each resume). Stopped at 09:37 (the user; `last.pt` = epoch 9) and resumed at 09:38 UTC as
+  `lane1b_20270102` with `--set data.residual_cache=256 data.residual_device_cache=64` (now in the config too).
+
+### GeoTransolver 10 mm (`exp_no_geotransolver_fast`; 2027-01-01)
+
+`configs/train/exp_no_geotransolver_fast.json` (Transolver 10 mm's data, loss and budget; GeoTransolver 128 x 6, 4
+heads, 32 slices, GALE, geometry channels + global context). Lane `lane2_20270101`, commit 5ba9fb0.
+
+- **Contract test on the GPU** (`$G/runs/operators_contract.log`, 18:26-~19:00 UTC, beside admissible): **11 passed, 0
+  failed, 0 skipped**; geotransolver, gino, mgn_physicsnemo, mgn_torch, transolver on the real libraries
+  (contract 483.8 s, graphs of different sizes 224.9 s, losses on predictions 540.9 s, GeoTransolver 4 variants 43.7
+  s, GINO = neuraloperator's GINO to 3e-06).
+- Smoke (19:00 UTC): exit 0, **step_s 0.4372, gpu_peak 0.91 GB** (reserved 0.97); 1196905 parameters.
+- Training from 19:00:32 UTC: ~3.6 min / epoch (step_s 0.42-0.44, gpu_peak 1.28 GB, reserved 1.49); epoch 14 **val 2.77
+  mm, p95 5.5** (Transolver 10 mm's final: RESULTS table). **Killed at epoch 16 by the server restart of 20:00 UTC**;
+  `last.pt` = epoch 16 (19:58): resumable.
 
 ### Transolver fraction (`exp_no_transolver_fraction`, 3.5 mm; 2026-12-29)
 

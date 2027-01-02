@@ -75,6 +75,26 @@ def available_cpus():
     return max(1, n)
 
 
+def memory_limit():
+    """The RAM this process may use (bytes): the physical memory bounded by the cgroup limit (a container: the
+    server's JupyterHub shows 2 TB and allows 128 GiB; past it the container is restarted without a trace in our logs,
+    2026-12-31 and 2027-01-01). None if neither is known."""
+    limits = []
+    try:
+        limits.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    except (AttributeError, OSError, ValueError):
+        pass
+    for f in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):   # cgroup v2, v1
+        try:
+            v = open(f).read().strip()
+        except OSError:
+            continue
+        if v.isdigit() and int(v) < 2 ** 60:                    # v1 "no limit" is a huge number, v2 "max"
+            limits.append(int(v))
+        break
+    return min(limits) if limits else None
+
+
 def set_threads(n):
     """CPU threads of this process: torch (if imported or importable) and the BLAS libraries started later."""
     n = max(1, int(n))

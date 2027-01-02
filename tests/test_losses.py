@@ -206,6 +206,48 @@ def test_store_bounds():
     return "%d lungs x mirror through 2 static / 1 residual slots" % len(lungs)
 
 
+def test_residual_ram():
+    """The check of the residuals' RAM (trainer.check_residual_ram): the estimate counts lungs x mirror x the terms'
+    residual variants, the store's bound caps it, and a training over data.residual_ram_fraction of the limit is
+    refused with the residual_cache that fits."""
+    from types import SimpleNamespace as NS
+    from eurelaps_gnn.data.static import residual_bytes
+    from eurelaps_gnn.runner import memory_limit
+    from eurelaps_gnn.training.trainer import check_residual_ram
+
+    _, direct = _setup()
+    lungs = sorted(direct.folders)
+    one = residual_bytes(direct.residual((lungs[0], False)))
+    assert one > 1e6, one                                   # the wall grid alone is MBs
+    assert memory_limit() and memory_limit() > 2 ** 30
+
+    def case(loss_types, metrics=(), mirror=True, cap=None, frac=0.5, limit=2 ** 40, device="cpu", dev_cache=None):
+        store = StaticStore(direct.folders, device_residuals=dev_cache, residual_cache=cap)
+        ctx = dict(store=store, device=device, dtype=torch.float32)
+        terms = {"terms": [{"type": t} for t in loss_types]}
+        data = NS(store=store, split={"train": lungs[:1], "val": lungs[1:]}, val_loader=object())
+        cfg = NS(data=NS(residual_ram_fraction=frac, augment=NS(mirror=mirror)))
+        return check_residual_ram(cfg, data, CompositeLoss(terms, True, **ctx), CompositeLoss(terms, True, **ctx),
+                                  {m: METRICS.build({"type": m}, **ctx) for m in metrics}, device, limit)
+
+    assert case(["data_mse"]) is None                                          # no residual asked
+    assert case(["admissibility"], frac=None) is None                          # no check
+    assert case(["admissibility"], device="cuda") is None                      # built on the GPU, not in RAM
+    est = case(["admissibility"], ["admissibility", "physics_residual"])
+    # train: 1 lung x 2 mirrored x 1 variant; val: 1 lung x 2 variants (the metric's float32 / None is the loss's)
+    assert est["entries"] == 2 + 2 and est["kept"] == 4 and est["bytes_each"] >= one, est
+    assert case(["admissibility"], cap=1)["kept"] == 1
+    limit = int(3 * est["bytes_each"])                       # half of it holds one residual
+    try:
+        case(["admissibility"], limit=limit)
+        raise AssertionError("not refused")
+    except ValueError as e:
+        assert "data.residual_cache <= 1" in str(e), e
+    assert case(["admissibility"], cap=1, limit=limit)["total"] <= limit / 2
+    return "a residual %.1f MB; %d entries; refused at a %.0f MB limit, cap 1 fits" % (
+        one / 2 ** 20, est["entries"], limit / 2 ** 20)
+
+
 def test_residual_device_cache():
     """Residuals built in RAM and copied to the device (StaticStore device_residuals, LRU) = built on the device."""
     dev = _accelerator()

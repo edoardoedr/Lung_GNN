@@ -27,7 +27,8 @@ import statistics
 from pathlib import Path
 
 KINDS = (("val_", "val"), ("cohort_fem_", "fem"), ("cohort_real_fit_", "fit"), ("cohort_real_", "real"))
-NETS = dict(mgn_physicsnemo="MGN", mgn_torch="MGN", transolver="Transolver", geotransolver="GeoTransolver", gino="GINO")
+NETS = dict(mgn_physicsnemo="MGN", mgn_torch="MGN", transolver="Transolver", transolver_torch="Transolver",
+            geotransolver="GeoTransolver", gino="GINO")
 TERMS = dict(data_mse="data", physics_residual="physics", admissibility="adm")
 
 

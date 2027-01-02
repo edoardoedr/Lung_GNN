@@ -198,6 +198,49 @@ class _LRU(collections.OrderedDict):
         return value
 
 
+def residual_bytes(obj, _seen=None):
+    """Bytes of the tensors and numpy arrays of a CollapseResidual (walked as to_device walks it), each counted once."""
+    seen = set() if _seen is None else _seen
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, torch.Tensor):
+        return obj.untyped_storage().nbytes()
+    if isinstance(obj, np.ndarray):
+        return obj.nbytes
+    if isinstance(obj, dict):
+        return sum(residual_bytes(v, seen) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return sum(residual_bytes(v, seen) for v in obj)
+    if type(obj).__module__.startswith("eurelaps_lung") and hasattr(obj, "__dict__"):
+        return sum(residual_bytes(v, seen) for v in vars(obj).values())
+    return 0
+
+
+def residual_ram(store, train_keys, val_keys, train_variants, val_variants, device, probe=3):
+    """The RAM a training's residuals will take in the store: {entries, kept, bytes_each, total, cap}, or None when
+    none goes to RAM (no term asks for one, or they are built on the GPU: device_residuals None).
+
+    train_keys: the (lung_id, mirrored) the loss sees; val_keys: the validation's (loss and metrics). *_variants:
+    the (dtype, barrier_floor) the terms ask for (each a residual of its own). bytes_each: the largest of `probe`
+    residuals built now, on lungs spread over the keys (they stay in the store: the training reuses them). The Jacobi
+    scalings of physics_residual ((n, 3) per lung and nu) are left out."""
+    tv = {v for v in train_variants if v is not None}
+    vv = tv | {v for v in val_variants if v is not None}
+    if torch.device(device).type != "cpu" and not store._lru_on_device(device):
+        return None
+    entries = len(train_keys) * len(tv) + len(val_keys) * len(vv)
+    if not entries:
+        return None
+    keys = list(train_keys) if tv else list(val_keys)
+    dtype, floor = sorted(tv or vv, key=str)[0]
+    picks = [keys[round(i * (len(keys) - 1) / max(probe - 1, 1))] for i in range(min(probe, len(keys)))]
+    each = max(residual_bytes(store.residual(k, "cpu", dtype, floor)) for k in dict.fromkeys(picks))
+    cap = store._residual.cap
+    kept = entries if cap is None else min(entries, cap)
+    return dict(entries=entries, kept=kept, bytes_each=each, total=kept * each, cap=cap)
+
+
 class StaticStore:
     """The lungs of a process by (lung_id, mirrored), and their FEM residuals by device / dtype.
 

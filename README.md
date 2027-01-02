@@ -107,7 +107,9 @@ The outputs are the FEM's (`<output_dir>/runs/<run>/surface.vtp`, `state.npz`, `
 Slicer loader; structures carried by the predicted displacement); `summary.json` adds `surrogate` (model, passes,
 time) and `outside_training` (load outside the training ranges: the network extrapolates there). It only
 predicts: how good the prediction is (against the FEM or against the real lungs) is `main_evaluate.py`'s. The mesh is made at the training lungs' size (`fem_setup.mesh_size_mm`, from the model's ranges). The model
-file of `scripts/export_model.py` needs torch only (PhysicsNeMo's MeshGraphNet converted to `mgn_torch`).
+file of `scripts/export_model.py` needs torch only (PhysicsNeMo's MeshGraphNet converted to `mgn_torch`, its Transolver to `transolver_torch`; not yet
+GeoTransolver and GINO). It can be published: it opens with `torch.load(weights_only=True)` (no code can hide in it;
+`main_predict.py` refuses any other model file) and holds no folders and no lung names; the export prints its sha256.
 
 Every stage writes its folder with `config_used_<stage>.json`, `versions.json` and `logs/`. A training run goes to
 `<output_dir>/<run_name>/` (both in the config; `--set run_name=...` for a variant), reading the FEM runs from

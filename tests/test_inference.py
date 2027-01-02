@@ -99,6 +99,58 @@ def test_physicsnemo_to_torch():
     return "max difference %.1e" % d
 
 
+def _transolver_case():
+    """A small `transolver` checkpoint with large random weights (numpy's RandomState: the same everywhere), its
+    temperatures on both sides of the clamp, and a batch of two graphs."""
+    from eurelaps_gnn.models.base import build_model
+    from eurelaps_gnn.types import Batch
+    spec = get_spec(2)
+    params = dict(hidden=16, blocks=3, heads=2, slices=8)
+    rng = np.random.RandomState(0)
+    draw = lambda *shape: torch.from_numpy(rng.standard_normal(shape).astype(np.float32))
+    shapes = build_model(dict(type="transolver_torch", params=params), spec).state_dict()
+    state = {k: 0.3 * draw(*v.shape) if k.startswith("net.") else v for k, v in sorted(shapes.items())}
+    for i, t in enumerate(((0.1, 9.0), (1.0, 0.7), (3.0, 0.5))):
+        state["net.blocks.%d.Attn.temperature" % i] = torch.tensor(t).reshape(1, 2, 1)[None]
+    n = 70
+    no = torch.zeros(n, dtype=torch.bool)
+    b = Batch(x=draw(n, spec.node_dim()), edge_attr=torch.zeros(0, spec.edge_dim()),
+              edge_index=torch.zeros(2, 0, dtype=torch.long), graph=(torch.arange(n) >= 40).long(),
+              ptr=torch.tensor([0, 40, n]), clamped=no, free=~no, surface=no, globals=torch.zeros(2, spec.global_dim()),
+              y=None, graphs=[None, None], pos=80 * draw(n, 3), spec_id=spec.id)
+    desc = dict(type="transolver", params=dict(params, checkpoint_ratio=0.5), spec=spec.to_dict())
+    return dict(model=desc, model_state=state), b
+
+
+# PhysicsNeMo 2.3.0's own output on _transolver_case (Mac CPU, 2027-01-01): nodes 0, 39, 40, 69
+TRANSOLVER_REF = [[0.7547, 0.08122, -0.05846], [0.29138, -0.24126, -0.92859], [0.62449, 0.00478, -0.50407],
+                  [0.72084, 0.03014, -1.00869]]
+
+
+def test_transolver_to_torch():
+    """transolver (PhysicsNeMo) weights -> transolver_torch: PhysicsNeMo's output, recorded; where PhysicsNeMo is
+    installed also the two models side by side, in both directions of the state dict (the same keys)."""
+    from eurelaps_gnn.inference.export import to_torch_model
+    from eurelaps_gnn.models.base import load_model
+    state, b = _transolver_case()
+    d2, w2 = to_torch_model(state)
+    assert d2["type"] == "transolver_torch" and "checkpoint_ratio" not in d2["params"]
+    m = load_model(dict(model=d2, model_state=w2)).eval()
+    with torch.no_grad():
+        ours = m(b)
+    assert float(ours.std(0).min()) > 0.1                                # the nodes do differ
+    d = float((ours[[0, 39, 40, 69]] - torch.tensor(TRANSOLVER_REF)).abs().max())
+    assert d < 1e-4, d
+    try:
+        ref = load_model(state).eval()
+    except ImportError:
+        return "vs PhysicsNeMo's recorded output %.1e (PhysicsNeMo not installed)" % d
+    with torch.no_grad():
+        e = float((ours - ref(b)).abs().max())
+    assert e < 1e-4 and set(ref.state_dict()) == set(m.state_dict()), e
+    return "vs PhysicsNeMo's recorded output %.1e, side by side %.1e" % (d, e)
+
+
 def test_static_in_memory():
     """inference.static_of (a new patient: no prepare) = prepare's static.npz of the same lung."""
     from eurelaps_lung.config import load_config
@@ -210,6 +262,39 @@ def _patient(out):
     return raw
 
 
+def _check_publishable(path, rec, run_dir):
+    """The model file: weights_only, no folder and no lung in it, its sha256; an unsafe file refused, a checkpoint in
+    its run folder still loaded."""
+    import hashlib
+    import pathlib
+    from eurelaps_gnn.inference.export import plain, public_source
+    from eurelaps_gnn.inference.surrogate import Surrogate
+
+    def strings(v):
+        if isinstance(v, dict):
+            return [s for k, x in v.items() for s in strings(k) + strings(x)]
+        return [s for x in v for s in strings(x)] if isinstance(v, (list, tuple)) else [v] if isinstance(v, str) else []
+    st = torch.load(path, weights_only=True)
+    assert not [s for s in strings(st) if "/" in s or "\\" in s], strings(st)
+    assert st["source"]["run"] == run_dir.name and rec["run"] == str(run_dir)
+    assert rec["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    pub = public_source(dict(rec, check=dict(lung="/data/patient_x", loads=4, max_difference_mm=0.0)))
+    assert pub["check"] == dict(loads=4, max_difference_mm=0.0) and "patient_x" not in str(pub)
+    assert plain(dict(a=np.float64(2), b=(np.int64(1), torch.__version__)))["b"] == [1, str(torch.__version__)]
+
+    bad = TMP / "unsafe_model.pt"
+    torch.save(dict(st, extra=pathlib.PurePosixPath("x")), bad)
+    try:
+        Surrogate.load(bad, device="cpu")
+        raise AssertionError("a file with other objects was loaded")
+    except ValueError as e:
+        assert "could run code" in str(e)
+    finally:
+        bad.unlink()
+    assert Surrogate.load(run_dir, device="cpu").ranges is not None
+    Surrogate.load(run_dir / "checkpoints" / "best.pt", device="cpu")
+
+
 def test_predict_end_to_end():
     """export -> main_predict's run on a config: p0 given (the collapse % is the result), then that collapse % asked
     (the q0 search finds the same q0), with the sequence for Slicer, the prediction only (no FEM)."""
@@ -224,6 +309,7 @@ def test_predict_end_to_end():
     r = st["ranges"]
     assert r["q0"] == [0.1, 1.5] and r["s_g"] is not None and r["phi"] is not None and r["frames"] == 3, r
     sur = Surrogate.load(path, device="cpu")
+    _check_publishable(path, rec, run_dir)
 
     assert r["mesh_size_mm"] == 10.0, r["mesh_size_mm"]
     out = TMP / "predict_case"

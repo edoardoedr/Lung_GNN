@@ -3,6 +3,7 @@ was trained on. Built from a training run folder, a checkpoint, or an exported m
 
 import logging
 import math
+import pickle
 import time
 from pathlib import Path
 
@@ -51,6 +52,20 @@ def _angle_deg(a, b):
     return math.degrees(math.acos(max(-1.0, min(1.0, c))))
 
 
+def load_state(path):
+    """A model file or a checkpoint. Only a checkpoint still in its training run's folder (random states, numpy objects)
+    may hold more than tensors and plain values: loading such a file can run code, so a file from elsewhere (downloaded)
+    is refused."""
+    path = Path(path)
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except pickle.UnpicklingError as e:
+        if path.parent.name == "checkpoints" and (path.parent.parent / "config_used_train.json").is_file():
+            return torch.load(path, map_location="cpu", weights_only=False)
+        raise ValueError("%s holds more than weights and plain values: not loaded, it could run code. A model file: "
+                         "export it again (scripts/export_model.py); a checkpoint: give its run folder" % path) from e
+
+
 class Surrogate:
     """model: a SurrogateModel (models/base.py); ranges: the training ranges (export.training_ranges) or None;
     source: where it came from (a dict for the summaries)."""
@@ -70,7 +85,7 @@ class Surrogate:
         ranges, run_dir = None, None
         if path.is_dir():
             run_dir, path = path, path / "checkpoints" / ("%s.pt" % checkpoint)
-        state = torch.load(path, map_location="cpu", weights_only=False)
+        state = load_state(path)
         if state.get("format") == MODEL_FILE_FORMAT:
             ranges = state.get("ranges")
         elif run_dir is not None:

@@ -31,6 +31,9 @@ class _PerGraph(LossTerm):
     def residual(self, key):
         return self.store.residual(key, self.device, self._dtype(), getattr(self.params, "barrier_floor", None))
 
+    def residual_variant(self):
+        return self._dtype(), getattr(self.params, "barrier_floor", None)
+
 
 @LOSSES.register("physics_residual")
 class PhysicsResidual(_PerGraph):

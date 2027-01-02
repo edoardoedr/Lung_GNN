@@ -8,7 +8,8 @@
     "csv/results_transolver_v1.csv",
     "csv/results_fraction_v1.csv",
     "csv/results_fraction_transolver_v1.csv",
-    "csv/results_2026-12-31.csv"
+    "csv/results_2026-12-31.csv",
+    "csv/results_2027-01-01.csv"
   ],
   "reference_lungs": [
     "cohort_karl01",
@@ -42,7 +43,8 @@
     {"run": "exp2_luna16", "data": "IDC + LUNA16", "loss": "data + physics 0→0.1", "mirror": "yes"},
     {"run": "exp_no_transolver_fast", "net": "Transolver 128x6, 10 mm", "data": "IDC + LUNA16", "loss": "data", "mirror": "yes"},
     {"run": "exp1_fraction", "model": "fraction", "net": "MGN 128x15, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"},
-    {"run": "exp_no_transolver_fraction", "model": "fraction", "net": "Transolver 128x6, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"}
+    {"run": "exp_no_transolver_fraction", "model": "fraction", "net": "Transolver 128x6, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data", "mirror": "yes"},
+    {"run": "exp2_fraction", "model": "fraction", "net": "MGN 128x15, 3.5 mm + trees", "data": "IDC + LUNA16 fraction (g4/g6/g8)", "loss": "data + physics 0→0.1", "mirror": "yes"}
   ],
   "comparisons": [
     {"family": "data", "question": "mirror augmentation", "a": "exp1_mirror_v1", "b": "exp1_v1"},

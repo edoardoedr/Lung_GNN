@@ -125,7 +125,7 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
 | `prepare/` | eurelaps_lung config → `lungs/<id>/{lung.json, static.npz, prepare_report.json}` (`static.py`: edges, node types, normals, wall gap / direction, hilum distance, side); `surfaces.py`: kind `surfaces` (public CTs: lobes merged into the lung, a config per side from the new-patient template) |
 | `generate/` | `sampling.py` (Sobol per lung → `Draw` → `--set` overrides), `worker.py` (`LungSolver` reused per lung, `next_task`, `worker_loop`, a subprocess), `pool.py` (`GeneratorPool`: processes, stop file) |
 | `data/` | `cache.py` (one file per run, claims, jsonl index), `static.py` (`StaticStore`: lungs, mirror, `CollapseResidual` per lung), `features.py` (`FeatureSpec`, versioned), `samplers.py` (descriptors, not indices), `manifest.py` (frame sets, `frames.json`), `dataset.py` (`sample_item`, `GraphDataset`, `collate`), `normalise.py`, `splits.py` (by patient), `__init__.build_data` |
-| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `mgn.py`, `transolver.py` and `geotransolver.py` (PhysicsNeMo, lazy), `gino.py` (neuraloperator, lazy), `ragged.py` (dense models on graphs of different sizes) |
+| `models/` | `base.SurrogateModel` (normalisation, hard clamp, spec check, describe / load), `mgn_torch.py`, `transolver_torch.py` (plain torch), `mgn.py`, `transolver.py` and `geotransolver.py` (PhysicsNeMo, lazy), `gino.py` (neuraloperator, lazy), `ragged.py` (dense models on graphs of different sizes) |
 | `losses/` | `data_mse`, `physics_residual`, `admissibility`; `CompositeLoss` (weights with schedules, optional balancer); `balance.py` (`BALANCERS`: `relobralo`, `softadapt`) |
 | `metrics/` | `nodal_error`, `collapse_percent_error`, `admissibility`, `physics_residual` (per graph) |
 | `training/` | `trainer.run` (only through the registries), `checkpoint.py`, `optim.py` (`adam` / `adamw` / `"module:Class"`) |
@@ -221,7 +221,11 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   training's `StaticStore(folders, device_residuals=data.residual_device_cache)` builds each on the CPU and keeps the
   last N on the GPU (LRU, `to_device`, their Jacobi scalings too); `data.residual_cache` bounds the RAM ones and
   `data.static_cache` (256) the lungs of each process (3.5 mm: ~8 MB a lung, a DataLoader worker each); `jacobi` takes the caller's `barrier_floor` to reuse it. Evaluations build
-  on the device. Test: `test_losses.test_residual_device_cache`.
+  on the device. Test: `test_losses.test_residual_device_cache`. **RAM check** (2027-01-02): `trainer.check_residual_ram`
+  refuses a training whose residuals in RAM (`data.static.residual_ram`: keys x the terms' `residual_variant()`,
+  capped by `residual_cache`) exceed `data.residual_ram_fraction` of `runner.memory_limit()` (the cgroup's): past the
+  container's 128 GiB it is restarted silently, every job with it (exp1_admissible_fraction unbounded, twice). A term
+  or metric that asks the store for a residual must return its (dtype, barrier_floor) from `residual_variant()`.
 - **Physics loss**: a graph with a tet at J ≤ 1e-6 has no residual (`J^-2/3`): skipped and counted
   (`skipped_graphs`, `skipped_fraction`; the metric: `undefined`, eval `frames_without_residual`); the `admissibility` term (det F, always finite) brings it back. float32: the residual of a FEM
   state is 1.3e-6 mm (Jacobi-scaled; float64 9.7e-7); two float32 bugs of eurelaps_lung's `torch_physics` were
@@ -250,4 +254,8 @@ Stages in packages, a `main_*.py` per stage (parse → `config.load` → `runner
   a run folder: copy it** (2026-12-15 a linked setup of karl04 was overwritten).
 - **PhysicsNeMo → plain torch** (`inference/export.py`): MeshGraphNet 2.3.0 has mgn_torch's layout except the node
   MLP's input order ([aggregated, node]): the first weight's column halves are swapped. Tested in
-  `tests/test_inference.py` (4e-7); `--check-lung` compares with PhysicsNeMo on the server.
+  `tests/test_inference.py` (4e-7); `--check-lung` compares with PhysicsNeMo on the server. `transolver` →
+  `transolver_torch` (2027-01-01): PhysicsNeMo's parameter names kept, the weights pass unchanged (never rename its
+  modules); the test holds PhysicsNeMo's recorded output. Model files are publishable (2027-01-02): plain
+  values only (`export.plain`, `weights_only=True`; `surrogate.load_state` refuses others outside a run folder), no paths,
+  no lung names (`public_source`). GeoTransolver and GINO: not converted yet.

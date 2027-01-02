@@ -4,7 +4,11 @@
     {"format": "eurelaps_gnn.model", "version": 1,
      "model": {type, params, spec}, "model_state": {...},       the weights with the normaliser (norm.*)
      "ranges": training_ranges(run),                              what the loads are checked against
-     "source": {run, checkpoint, epoch, best}, "versions": ...}
+     "source": {run, checkpoint, epoch, best, ...}, "versions": ...}
+
+The file can be published: it opens with torch.load(weights_only=True) (only tensors and plain Python values: no code can
+hide in it, and surrogate.py accepts nothing else from a model file), and it names the run and the checkpoint without
+their folders, never the lung of --check-lung (`public_source`).
 
 mgn_physicsnemo weights are converted to mgn_torch (the same network in plain torch: models/mgn_torch.py), so the
 file needs torch only. The layout of PhysicsNeMo 2.3.0's MeshGraphNet (read 2026-12-15, tag v2.3.0):
@@ -12,6 +16,9 @@ node_encoder / edge_encoder / node_decoder = MeshGraphMLP (`.model` = Linear, ac
 decoder without norm); processor.processor_layers = [edge block, node block] x processor_size; the edge MLP takes
 [edge, src node, dst node] (as mgn_torch), the node MLP [aggregated edges, node] (mgn_torch: [node, aggregated]:
 the columns of its first weight are swapped). Messages edge_index[0] -> [1] in both.
+
+transolver (PhysicsNeMo's too) becomes transolver_torch, which keeps PhysicsNeMo's parameter names: the weights pass as
+they are. geotransolver and gino have no plain-torch version yet (to_torch=False keeps their type).
 """
 
 import json
@@ -105,16 +112,50 @@ def physicsnemo_to_torch(state, hidden):
 
 
 def to_torch_model(state):
-    """(model description, state dict) in plain torch of a checkpoint's model (mgn_torch kept as it is)."""
+    """(model description, state dict) in plain torch of a checkpoint's model (mgn_torch, transolver_torch kept as
+    they are)."""
     d = state["model"]
-    if d["type"] == "mgn_torch":
+    if d["type"] in ("mgn_torch", "transolver_torch"):
         return d, state["model_state"]
+    if d["type"] == "transolver":
+        params = {k: v for k, v in d["params"].items() if k != "checkpoint_ratio"}        # the training's memory only
+        weights = {k: v for k, v in state["model_state"].items() if not k.endswith("_extra_state")}
+        return dict(d, type="transolver_torch", params=params), weights
     if d["type"] != "mgn_physicsnemo":
         raise ValueError("no plain-torch version of model %s (export with to_torch=False)" % d["type"])
     p = d["params"]
     params = dict(hidden=p.get("hidden", 128), blocks=p.get("blocks", 15), mlp_layers=p.get("mlp_layers", 2),
                   activation=p.get("activation", "silu"), aggregation=p.get("aggregation", "sum"))
     return dict(d, type="mgn_torch", params=params), physicsnemo_to_torch(state["model_state"], params["hidden"])
+
+
+# ---- the file ----
+def plain(v):
+    """v with plain Python values only (torch's version string, numpy's numbers and Path are classes of their own, which
+    weights_only=True refuses); tensors detached, on the CPU."""
+    if isinstance(v, torch.Tensor):
+        return v.detach().cpu()
+    if isinstance(v, dict):
+        return {plain(k): plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [plain(x) for x in v]
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    if isinstance(v, np.generic):
+        return v.item()
+    if v is None or isinstance(v, (bool, int, float)):
+        return v
+    if isinstance(v, (str, Path)):
+        return str.__str__(str(v))
+    raise TypeError("a model file holds tensors and plain values, not %s" % type(v).__name__)
+
+
+def public_source(record):
+    """What the file says of its origin: the export's record without folders and without the check's lung."""
+    out = dict(record, run=Path(record["run"]).name, checkpoint=Path(record["checkpoint"]).name)
+    if "check" in record:
+        out["check"] = {k: v for k, v in record["check"].items() if k != "lung"}
+    return out
 
 
 def max_difference(state_a, state_b, static, loads):
@@ -127,12 +168,13 @@ def max_difference(state_a, state_b, static, loads):
 
 
 def export(run_dir=None, out=None, checkpoint="best", to_torch=True, checkpoint_path=None, check_lung=None):
-    """Write the model file; returns (path, record). run_dir: the training run (its checkpoints/<checkpoint>.pt and
+    """Write the model file; returns (path, record), the record with the full paths and the file's sha256 (in the file:
+    public_source). run_dir: the training run (its checkpoints/<checkpoint>.pt and
     its ranges); checkpoint_path: another checkpoint file of that run. check_lung: a prepared lung folder on which
-    the converted model is compared with the original (needs PhysicsNeMo for mgn_physicsnemo): the largest
+    the converted model is compared with the original (needs PhysicsNeMo, for both conversions): the largest
     difference is recorded and must be below 1e-3 mm."""
     from ..models.base import load_model  # noqa: F401  (registry)
-    from ..versions import all_versions
+    from ..versions import all_versions, file_hash
     run_dir = Path(run_dir)
     ck = Path(checkpoint_path) if checkpoint_path else run_dir / "checkpoints" / ("%s.pt" % checkpoint)
     state = torch.load(ck, map_location="cpu", weights_only=False)
@@ -151,10 +193,12 @@ def export(run_dir=None, out=None, checkpoint="best", to_torch=True, checkpoint_
         if not d < 1e-3:
             raise ValueError("the converted model differs from the original by %.3g mm on %s" % (d, check_lung))
     model_file = dict(format=MODEL_FILE_FORMAT, version=FILE_VERSION, model=desc, model_state=weights,
-                      ranges=training_ranges(run_dir), source=record, versions=all_versions())
+                      ranges=training_ranges(run_dir), source=public_source(record), versions=all_versions())
     out = Path(out) if out else run_dir / "export" / ("%s_%s.pt" % (run_dir.name, ck.stem))
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
-    torch.save(model_file, tmp)
+    torch.save(plain(model_file), tmp)
+    torch.load(tmp, map_location="cpu", weights_only=True)            # an error here, not at the user's
     tmp.replace(out)
+    record["sha256"] = file_hash(out, 64)
     return out, record
